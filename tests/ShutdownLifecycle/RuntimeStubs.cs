@@ -21,7 +21,7 @@ namespace ROS2
         Subscription<T> CreateSubscription<T>(string topic, Action<T> callback, QualityOfServiceProfile qos) where T : Message, new() => throw new NotSupportedException();
         Service<I, O> CreateService<I, O>(string topic, Func<I, O> callback, QualityOfServiceProfile qos) where I : Message, new() where O : Message, new() => throw new NotSupportedException();
         Client<I, O> CreateClient<I, O>(string topic, QualityOfServiceProfile qos) where I : Message, new() where O : Message, new() => throw new NotSupportedException();
-        bool RemovePublisher(IPublisherBase value) => throw new NotSupportedException();
+        bool RemovePublisher(IPublisherBase value) => Ros2cs.OnRemovePublisher(value);
         bool RemoveSubscription(ISubscriptionBase value) => throw new NotSupportedException();
         bool RemoveService(IServiceBase value) => throw new NotSupportedException();
         bool RemoveClient(IClientBase value) => throw new NotSupportedException();
@@ -77,6 +77,7 @@ namespace ROS2
         internal static Action OnShutdown = () => { };
         internal static Func<NativeReleaseResult> ShutdownOutcome = () => NativeReleaseResult.Succeeded;
         internal static Func<INode, NativeReleaseResult> NodeOutcome = _ => NativeReleaseResult.Succeeded;
+        internal static Func<IPublisherBase, bool> OnRemovePublisher = _ => throw new NotSupportedException();
         internal static Func<string> OnGetRmwImplementation = () => "test";
         internal static readonly Exception RetryableError = new InvalidOperationException("Injected retryable shutdown failure");
         internal static readonly Exception TerminalError = new InvalidOperationException("Injected terminal shutdown failure");

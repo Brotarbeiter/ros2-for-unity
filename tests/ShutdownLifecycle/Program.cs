@@ -31,6 +31,7 @@ internal static class Program
             Action[] tests = args.Length == 0
                 ? [CoreRejectsNodeDisposedDuringCreation, CoreRejectsNodeDisposedBeforePublication,
                     CoreReleasesNodeDisposedAfterPublication, CoreBacksOffSpinGateTimeoutPerSpin,
+                    CoreConcurrentRemovalsShareOneWaitBudget,
                     WaitsForNotification, ConsumesNotificationDuringAttempt,
                     SchedulesNotificationAtBudgetLimit, LastOwnerReleaseCompletesPendingShutdown,
                     StandaloneContextReinitializes, NativeFailureBlocksFurtherShutdownAndInit]
@@ -700,6 +701,117 @@ internal static class Program
     {
         using var core = new ROS2UnityCore();
         CheckNodeDisposedAfterPublicationIsReleased(core, core.CreateNode, node => core.TryRemoveNode(node));
+    }
+
+    private static void CoreConcurrentRemovalsShareOneWaitBudget()
+    {
+        using var core = new ROS2UnityCore();
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        ROS2Node first = core.CreateNode("spin_shared_budget_1");
+        ROS2Node second = core.CreateNode("spin_shared_budget_2");
+        var executor = (ROS2ExecutorLifecycle)typeof(ROS2UnityCore).GetField("executor", flags).GetValue(core);
+
+        TimeSpan waitTimeout = TimeSpan.FromSeconds(5);
+        int blockedSpin = 0;
+        using var spin1Entered = new ManualResetEventSlim();
+        using var releaseSpin1 = new ManualResetEventSlim();
+        using var spin2Entered = new ManualResetEventSlim();
+        using var releaseSpin2 = new ManualResetEventSlim();
+        using var firstStarted = new ManualResetEventSlim();
+        using var bothReadyForShortSpin = new CountdownEvent(2);
+        bool executorStopped = false;
+
+        Ros2cs.OnRemovePublisher = _ => true;
+        Ros2cs.OnSpinOnce = (nodes, _) =>
+        {
+            if (Volatile.Read(ref blockedSpin) == 0 && nodes.Count < 2)
+                return;
+
+            int spin = Interlocked.Increment(ref blockedSpin);
+            if (spin == 1)
+            {
+                spin1Entered.Set();
+                releaseSpin1.Wait(waitTimeout);
+            }
+            else if (spin == 2)
+            {
+                spin2Entered.Set();
+                releaseSpin2.Wait(waitTimeout);
+            }
+        };
+
+        try
+        {
+            Check(spin1Entered.Wait(waitTimeout), "First blocked spin did not start");
+
+            // Start the first removal, wait 150 ms while it is inside the 250 ms wait, then start a second removal
+            // on another thread. Both must share the same ~250 ms deadline instead of waiting 250 ms each.
+            var firstWatch = new System.Diagnostics.Stopwatch();
+            var firstTask = Task.Run(() =>
+            {
+                firstStarted.Set();
+                firstWatch.Start();
+                bool removed = first.RemovePublisher(null);
+                firstWatch.Stop();
+                return removed;
+            });
+
+            Check(firstStarted.Wait(waitTimeout), "First concurrent removal did not start");
+            Thread.Sleep(150);
+            var secondWatch = System.Diagnostics.Stopwatch.StartNew();
+            bool secondResult = second.RemovePublisher(null);
+            secondWatch.Stop();
+
+            Check(firstTask.Wait(waitTimeout), "First concurrent removal did not finish");
+            Check(!firstTask.Result && !secondResult,
+                "Concurrent removals succeeded while the spin gate was still held");
+            Check(secondWatch.Elapsed < TimeSpan.FromMilliseconds(200),
+                $"Second concurrent removal did not share the first wait budget ({secondWatch.Elapsed.TotalMilliseconds:F0} ms; first {firstWatch.Elapsed.TotalMilliseconds:F0} ms)");
+
+            // After the shared budget expires, a follow-up attempt during the same spin returns immediately.
+            secondWatch.Restart();
+            Check(!first.RemovePublisher(null), "Follow-up removal succeeded while the spin gate was held");
+            secondWatch.Stop();
+            Check(secondWatch.Elapsed < TimeSpan.FromMilliseconds(100),
+                $"Follow-up removal waited after the shared budget expired ({secondWatch.Elapsed.TotalMilliseconds:F0} ms)");
+
+            // During a short spin, both concurrent removals must wait briefly and succeed rather than spuriously failing.
+            releaseSpin1.Set();
+            Check(spin2Entered.Wait(waitTimeout), "Second spin did not start");
+            var shortFirst = Task.Run(() =>
+            {
+                bothReadyForShortSpin.Signal();
+                return first.RemovePublisher(null);
+            });
+            var shortSecond = Task.Run(() =>
+            {
+                bothReadyForShortSpin.Signal();
+                return second.RemovePublisher(null);
+            });
+            Check(bothReadyForShortSpin.Wait(waitTimeout), "Short-spin concurrent removals did not start");
+            Thread.Sleep(40);
+            releaseSpin2.Set();
+
+            Check(Task.WhenAll(shortFirst, shortSecond).Wait(waitTimeout),
+                "Short-spin concurrent removals did not finish");
+            Check(shortFirst.Result && shortSecond.Result,
+                $"Concurrent removals spuriously failed during a short spin (first={shortFirst.Result}, second={shortSecond.Result})");
+
+            Check(executor.Stop(), "Executor did not stop");
+            executorStopped = true;
+        }
+        finally
+        {
+            releaseSpin1.Set();
+            releaseSpin2.Set();
+            if (!executorStopped)
+            {
+                try { executor.Stop(); } catch { }
+            }
+            Ros2cs.OnSpinOnce = null;
+            Ros2cs.OnRemovePublisher = _ => throw new NotSupportedException();
+        }
     }
 
     private static void CoreBacksOffSpinGateTimeoutPerSpin()

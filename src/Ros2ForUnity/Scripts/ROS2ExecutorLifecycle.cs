@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 
 namespace ROS2
@@ -33,6 +34,7 @@ internal sealed class ROS2ExecutorLifecycle : IDisposable
     private static readonly TimeSpan ExecutorJoinTimeout = TimeSpan.FromSeconds(2);
     private readonly object lifecycleMutex = new object();
     private readonly object spinGate = new object();
+    private readonly object spinWaitLock = new object();
     private readonly Func<ROS2ExecutorSnapshot> captureSnapshot;
     private readonly Action snapshotFinished;
     private readonly Action stopped;
@@ -41,7 +43,8 @@ internal sealed class ROS2ExecutorLifecycle : IDisposable
     private readonly int interval;
     private readonly double spinTimeout;
     private long spinGeneration;
-    private long timedOutSpinGeneration = -1;
+    private long waitGeneration = -1;
+    private long waitDeadlineTicks;
     private Thread executorThread;
     private volatile bool quitting;
     private bool running;
@@ -68,20 +71,34 @@ internal sealed class ROS2ExecutorLifecycle : IDisposable
 
     internal long CurrentSpinGeneration => Interlocked.Read(ref spinGeneration);
 
-    internal bool HasSpinGateTimedOut(long generation) =>
-        Interlocked.Read(ref timedOutSpinGeneration) >= generation;
-
-    internal void RecordSpinGateTimeout(long generation)
+    /// <summary>
+    /// Returns the remaining shared wait budget for <paramref name="generation"/>, initializing a new deadline on the
+    /// first wait of that spin. Concurrent callers share one deadline instead of each waiting the full timeout.
+    /// </summary>
+    internal TimeSpan GetRemainingSpinGateWait(long generation, TimeSpan timeout)
     {
-        long observed = Interlocked.Read(ref timedOutSpinGeneration);
-        while (generation > observed)
+        lock (spinWaitLock)
         {
-            long previous = Interlocked.CompareExchange(ref timedOutSpinGeneration, generation, observed);
-            if (previous == observed)
+            long now = Stopwatch.GetTimestamp();
+            if (generation < waitGeneration)
             {
-                return;
+                return TimeSpan.Zero;
             }
-            observed = previous;
+
+            if (generation > waitGeneration)
+            {
+                waitGeneration = generation;
+                waitDeadlineTicks = now + (long)(timeout.TotalSeconds * Stopwatch.Frequency);
+                return timeout;
+            }
+
+            long remainingTicks = waitDeadlineTicks - now;
+            if (remainingTicks <= 0)
+            {
+                return TimeSpan.Zero;
+            }
+
+            return TimeSpan.FromSeconds((double)remainingTicks / Stopwatch.Frequency);
         }
     }
 

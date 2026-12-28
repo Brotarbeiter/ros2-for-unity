@@ -132,8 +132,9 @@ public class ROS2Node : IDisposable
 
     /// <summary>
     /// Runs an entity or node removal outside the owning executor's SpinOnce, because rcl_wait may still use its handles.
-    /// Waits up to SpinGateTimeout at most once per executor spin when the gate is held; later attempts during the same
-    /// spin return false immediately without touching the entity, and the caller keeps ownership for a retry.
+    /// Calls during the same executor spin share one SpinGateTimeout deadline; once that deadline expires, later
+    /// attempts during the same spin return false immediately without touching the entity, and the caller keeps
+    /// ownership for a retry.
     /// </summary>
     private bool WithSpinGate(Func<bool> action)
     {
@@ -143,14 +144,17 @@ public class ROS2Node : IDisposable
         if (!Monitor.TryEnter(spinGate, 0))
         {
             ROS2ExecutorLifecycle executor = spinExecutor;
-            long generation = executor != null ? executor.CurrentSpinGeneration : 0;
-            if (executor != null && executor.HasSpinGateTimedOut(generation))
-                return false;
-
-            if (!Monitor.TryEnter(spinGate, SpinGateTimeout))
+            if (executor == null)
             {
-                executor?.RecordSpinGateTimeout(generation);
-                return false;
+                if (!Monitor.TryEnter(spinGate, SpinGateTimeout))
+                    return false;
+            }
+            else
+            {
+                long generation = executor.CurrentSpinGeneration;
+                TimeSpan remaining = executor.GetRemainingSpinGateWait(generation, SpinGateTimeout);
+                if (remaining <= TimeSpan.Zero || !Monitor.TryEnter(spinGate, remaining))
+                    return false;
             }
         }
 
