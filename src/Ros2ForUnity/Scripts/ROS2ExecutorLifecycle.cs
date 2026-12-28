@@ -40,6 +40,8 @@ internal sealed class ROS2ExecutorLifecycle : IDisposable
     private readonly int lifecycleOwnerThreadId;
     private readonly int interval;
     private readonly double spinTimeout;
+    private long spinGeneration;
+    private long timedOutSpinGeneration = -1;
     private Thread executorThread;
     private volatile bool quitting;
     private bool running;
@@ -63,6 +65,25 @@ internal sealed class ROS2ExecutorLifecycle : IDisposable
     }
 
     internal object SpinGate => spinGate;
+
+    internal long CurrentSpinGeneration => Interlocked.Read(ref spinGeneration);
+
+    internal bool HasSpinGateTimedOut(long generation) =>
+        Interlocked.Read(ref timedOutSpinGeneration) >= generation;
+
+    internal void RecordSpinGateTimeout(long generation)
+    {
+        long observed = Interlocked.Read(ref timedOutSpinGeneration);
+        while (generation > observed)
+        {
+            long previous = Interlocked.CompareExchange(ref timedOutSpinGeneration, generation, observed);
+            if (previous == observed)
+            {
+                return;
+            }
+            observed = previous;
+        }
+    }
 
     internal bool IsExecutorThread =>
         ReferenceEquals(Volatile.Read(ref executorThread), Thread.CurrentThread);
@@ -242,6 +263,7 @@ internal sealed class ROS2ExecutorLifecycle : IDisposable
             {
                 lock (spinGate)
                 {
+                    Interlocked.Increment(ref spinGeneration);
                     Ros2cs.SpinOnce(snapshot.Nodes, spinTimeout);
                 }
             }

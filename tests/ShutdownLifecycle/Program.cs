@@ -25,11 +25,13 @@ internal static class Program
 #if TEST_UNITY_COMPONENT
             Action[] tests = [DeferredComponentNodeReleasePreservesTerminalFailure,
                 ComponentRejectsNodeDisposedDuringCreation, ComponentRejectsNodeDisposedBeforePublication,
-                ComponentReleasesNodeDisposedAfterPublication];
+                ComponentReleasesNodeDisposedAfterPublication,
+                ComponentBacksOffSpinGateTimeoutPerSpin];
 #else
             Action[] tests = args.Length == 0
                 ? [CoreRejectsNodeDisposedDuringCreation, CoreRejectsNodeDisposedBeforePublication,
-                    CoreReleasesNodeDisposedAfterPublication, WaitsForNotification, ConsumesNotificationDuringAttempt,
+                    CoreReleasesNodeDisposedAfterPublication, CoreBacksOffSpinGateTimeoutPerSpin,
+                    WaitsForNotification, ConsumesNotificationDuringAttempt,
                     SchedulesNotificationAtBudgetLimit, LastOwnerReleaseCompletesPendingShutdown,
                     StandaloneContextReinitializes, NativeFailureBlocksFurtherShutdownAndInit]
                 : args[0] switch
@@ -590,6 +592,35 @@ internal static class Program
             component, component.CreateNode, node => component.TryRemoveNode(node)));
     }
 
+    private static void ComponentBacksOffSpinGateTimeoutPerSpin()
+    {
+        WithComponent(component =>
+        {
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            ROS2Node first = component.CreateNode("spin_backoff_component_1");
+            ROS2Node second = component.CreateNode("spin_backoff_component_2");
+            // Keep one node registered so the executor enters a second spin after the two removals are queued.
+            component.CreateNode("spin_backoff_component_keepalive");
+            var startExecutor = typeof(ROS2UnityComponent).GetMethod("StartExecutor", flags);
+            var retryPending = typeof(ROS2UnityComponent).GetMethod("RetryPendingNodeDisposals", flags);
+            var executor = (ROS2ExecutorLifecycle)typeof(ROS2UnityComponent).GetField("executor", flags).GetValue(component);
+
+            CheckSpinGateTimeoutBackoff(
+                first,
+                second,
+                executor,
+                minInitialNodes: 3,
+                start: () => startExecutor.Invoke(component, null),
+                queueForRetry: () =>
+                {
+                    Check(component.TryRemoveNode(first), "Component did not accept deferred removal of first node");
+                    Check(component.TryRemoveNode(second), "Component did not accept deferred removal of second node");
+                },
+                tryReleaseAllOnce: () => retryPending.Invoke(component, null));
+        });
+    }
+
     private static void WithComponent(Action<ROS2UnityComponent> test)
     {
         var component = new ROS2UnityComponent();
@@ -669,6 +700,138 @@ internal static class Program
     {
         using var core = new ROS2UnityCore();
         CheckNodeDisposedAfterPublicationIsReleased(core, core.CreateNode, node => core.TryRemoveNode(node));
+    }
+
+    private static void CoreBacksOffSpinGateTimeoutPerSpin()
+    {
+        using var core = new ROS2UnityCore();
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        ROS2Node first = core.CreateNode("spin_backoff_core_1");
+        ROS2Node second = core.CreateNode("spin_backoff_core_2");
+        var executor = (ROS2ExecutorLifecycle)typeof(ROS2UnityCore).GetField("executor", flags).GetValue(core);
+
+        CheckSpinGateTimeoutBackoff(
+            first,
+            second,
+            executor,
+            minInitialNodes: 2,
+            start: null,
+            queueForRetry: null,
+            tryReleaseAllOnce: () =>
+            {
+                Check(!core.TryRemoveNode(first) || first.IsReleasedSuccessfully,
+                    "Unexpected first node removal result");
+                Check(!core.TryRemoveNode(second) || second.IsReleasedSuccessfully,
+                    "Unexpected second node removal result");
+            });
+    }
+
+    private static void CheckSpinGateTimeoutBackoff(
+        ROS2Node first,
+        ROS2Node second,
+        ROS2ExecutorLifecycle executor,
+        int minInitialNodes,
+        Action start,
+        Action queueForRetry,
+        Action tryReleaseAllOnce)
+    {
+        TimeSpan waitTimeout = TimeSpan.FromSeconds(5);
+        TimeSpan singleWaitUpperBound = TimeSpan.FromSeconds(1);
+        TimeSpan singleWaitLowerBound = TimeSpan.FromMilliseconds(150);
+        int baseRemovals = Ros2cs.RemoveNodeCalls;
+        int blockedSpin = 0;
+        using var spin1Entered = new ManualResetEventSlim();
+        using var releaseSpin1 = new ManualResetEventSlim();
+        using var spin2Entered = new ManualResetEventSlim();
+        using var releaseSpin2 = new ManualResetEventSlim();
+        bool executorStopped = false;
+
+        Ros2cs.OnSpinOnce = (nodes, _) =>
+        {
+            if (Volatile.Read(ref blockedSpin) == 0 && nodes.Count < minInitialNodes)
+                return;
+
+            int spin = Interlocked.Increment(ref blockedSpin);
+            if (spin == 1)
+            {
+                spin1Entered.Set();
+                releaseSpin1.Wait(waitTimeout);
+            }
+            else if (spin == 2)
+            {
+                spin2Entered.Set();
+                releaseSpin2.Wait(waitTimeout);
+            }
+        };
+
+        try
+        {
+            start?.Invoke();
+            Check(spin1Entered.Wait(waitTimeout), "First blocked spin did not start");
+            queueForRetry?.Invoke();
+
+            // Ten release attempts across two nodes during one blocked spin must wait at most once.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 5; i++)
+            {
+                tryReleaseAllOnce();
+            }
+            watch.Stop();
+            Check(watch.Elapsed >= singleWaitLowerBound,
+                $"Blocked spin 1 returned too quickly ({watch.Elapsed.TotalMilliseconds:F0} ms); expected one wait");
+            Check(watch.Elapsed < singleWaitUpperBound,
+                $"Blocked spin 1 waited repeatedly ({watch.Elapsed.TotalMilliseconds:F0} ms for 10 attempts)");
+            Check(!first.IsDisposed && !second.IsDisposed && Ros2cs.RemoveNodeCalls == baseRemovals,
+                "Nodes were released while spin 1 still held the spin gate");
+
+            // Releasing spin 1 lets spin 2 enter and acquire a fresh timeout budget.
+            releaseSpin1.Set();
+            Check(spin2Entered.Wait(waitTimeout), "Second blocked spin did not start");
+
+            watch.Restart();
+            for (int i = 0; i < 3; i++)
+            {
+                tryReleaseAllOnce();
+            }
+            watch.Stop();
+            Check(watch.Elapsed >= singleWaitLowerBound,
+                $"Blocked spin 2 did not allow a fresh wait ({watch.Elapsed.TotalMilliseconds:F0} ms)");
+            Check(watch.Elapsed < singleWaitUpperBound,
+                $"Blocked spin 2 waited repeatedly ({watch.Elapsed.TotalMilliseconds:F0} ms for 6 attempts)");
+            Check(!first.IsDisposed && !second.IsDisposed && Ros2cs.RemoveNodeCalls == baseRemovals,
+                "Nodes were released while spin 2 still held the spin gate");
+
+            // Stop the executor immediately after spin 2 ends so no third spin starts; even though
+            // the last spin timed out, TryEnter(0) must succeed without waiting.
+            var quittingField = typeof(ROS2ExecutorLifecycle)
+                .GetField("quitting", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var stopTask = Task.Run(() => Check(executor.Stop(), "Executor did not stop after releasing spin"));
+            WaitFor(() => stopTask.IsCompleted || (bool)quittingField.GetValue(executor), "Executor stop did not begin");
+            releaseSpin2.Set();
+            Check(stopTask.Wait(waitTimeout), "Executor stop did not complete");
+            executorStopped = true;
+
+            watch.Restart();
+            tryReleaseAllOnce();
+            watch.Stop();
+            Check(watch.Elapsed < TimeSpan.FromMilliseconds(150),
+                $"Release after executor stop waited unnecessarily ({watch.Elapsed.TotalMilliseconds:F0} ms)");
+            Check(first.IsReleasedSuccessfully && second.IsReleasedSuccessfully,
+                "Nodes did not release after executor stopped");
+            Check(Ros2cs.RemoveNodeCalls - baseRemovals == 2,
+                "Each node must be released natively exactly once");
+        }
+        finally
+        {
+            releaseSpin1.Set();
+            releaseSpin2.Set();
+            if (!executorStopped)
+            {
+                try { executor.Stop(); } catch { }
+            }
+            Ros2cs.OnSpinOnce = null;
+        }
     }
 
     /// <summary>

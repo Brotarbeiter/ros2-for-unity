@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
@@ -255,6 +256,78 @@ public class LifecyclePlayModeTests
         yield return WaitUntil(() => publisher.IsDisposed && AllDisposed(sensor));
         Assert.That(publisher.IsDisposed, Is.True, "publisher was not disposed after Publish returned");
         Assert.That(AllDisposed(sensor), Is.True, "reading remained undisposed after Publish returned");
+    }
+
+    [UnityTest]
+    public IEnumerator RemovingNodeDuringBlockedSubscriptionCallbackStallsAtMostOnce()
+    {
+        ROS2Node blockerNode = ros2Unity.CreateNode("r2fu_test_long_cb_blocker");
+        ROS2Node removedNode = ros2Unity.CreateNode("r2fu_test_long_cb_removed");
+        var callbackEntered = new ManualResetEventSlim();
+        var releaseCallback = new ManualResetEventSlim();
+        int callbackCount = 0;
+
+        blockerNode.CreateSubscription<std_msgs.msg.String>(
+            "r2fu_test/long_callback", _ =>
+            {
+                if (Interlocked.Increment(ref callbackCount) == 1)
+                {
+                    callbackEntered.Set();
+                    releaseCallback.Wait();
+                }
+            });
+        var publisher = blockerNode.CreatePublisher<std_msgs.msg.String>("r2fu_test/long_callback");
+
+        int slowFrames = 0;
+        int totalFrames = 0;
+        long maxFrameMs = 0;
+        try
+        {
+            float deadline = Time.realtimeSinceStartup + TimeoutSeconds;
+            while (!callbackEntered.IsSet && Time.realtimeSinceStartup < deadline)
+            {
+                using (var message = new std_msgs.msg.String { Data = "block" })
+                {
+                    publisher.Publish(message);
+                }
+                yield return null;
+            }
+            Assert.That(callbackEntered.IsSet, Is.True, "subscription callback did not block the executor");
+
+            Assert.That(ros2Unity.TryRemoveNode(removedNode), Is.True);
+            var totalWatch = Stopwatch.StartNew();
+            var frameWatch = new Stopwatch();
+            while (totalWatch.Elapsed < TimeSpan.FromSeconds(2))
+            {
+                frameWatch.Restart();
+                yield return null;
+                long frameMs = frameWatch.ElapsedMilliseconds;
+                totalFrames++;
+                if (frameMs > maxFrameMs)
+                {
+                    maxFrameMs = frameMs;
+                }
+                if (frameMs > 200)
+                {
+                    slowFrames++;
+                }
+            }
+
+            TestContext.Out.WriteLine(
+                $"Blocked callback removal: totalFrames={totalFrames}, slowFrames={slowFrames}, maxFrameMs={maxFrameMs}");
+            Assert.That(IsDisposed(removedNode), Is.False,
+                "node was disposed while the blocked subscription callback held the spin gate");
+            Assert.That(slowFrames, Is.LessThanOrEqualTo(2),
+                $"removing a node during a blocked callback stalled {slowFrames}/{totalFrames} frames (max {maxFrameMs} ms)");
+        }
+        finally
+        {
+            releaseCallback.Set();
+        }
+
+        yield return WaitUntil(() => IsReleasedSuccessfully(removedNode));
+        Assert.That(IsReleasedSuccessfully(removedNode), Is.True,
+            "node release did not complete after the subscription callback returned");
     }
 
     [UnityTest]

@@ -73,6 +73,7 @@ namespace ROS2
         internal static int ShutdownCalls;
         internal static int RemoveNodeCalls;
         internal static Action<NativeNode> OnNodeCreated;
+        internal static Action<System.Collections.Generic.List<INode>, double> OnSpinOnce;
         internal static Action OnShutdown = () => { };
         internal static Func<NativeReleaseResult> ShutdownOutcome = () => NativeReleaseResult.Succeeded;
         internal static Func<INode, NativeReleaseResult> NodeOutcome = _ => NativeReleaseResult.Succeeded;
@@ -109,7 +110,8 @@ namespace ROS2
             OnNodeCreated?.Invoke(node);
             return node;
         }
-        internal static void SpinOnce(System.Collections.Generic.List<INode> nodes, double timeout) { }
+        internal static void SpinOnce(System.Collections.Generic.List<INode> nodes, double timeout) =>
+            OnSpinOnce?.Invoke(nodes, timeout);
 
         internal static bool RemoveNode(INode node)
         {
