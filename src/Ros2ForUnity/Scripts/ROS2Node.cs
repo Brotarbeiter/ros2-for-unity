@@ -151,8 +151,7 @@ public class ROS2Node : IDisposable
             }
             else
             {
-                long generation = executor.CurrentSpinGeneration;
-                TimeSpan remaining = executor.GetRemainingSpinGateWait(generation, SpinGateTimeout);
+                TimeSpan remaining = executor.GetRemainingSpinGateWait(SpinGateTimeout);
                 if (remaining <= TimeSpan.Zero || !Monitor.TryEnter(spinGate, remaining))
                     return false;
             }

@@ -69,22 +69,17 @@ internal sealed class ROS2ExecutorLifecycle : IDisposable
 
     internal object SpinGate => spinGate;
 
-    internal long CurrentSpinGeneration => Interlocked.Read(ref spinGeneration);
-
     /// <summary>
-    /// Returns the remaining shared wait budget for <paramref name="generation"/>, initializing a new deadline on the
-    /// first wait of that spin. Concurrent callers share one deadline instead of each waiting the full timeout.
+    /// Returns the remaining shared wait budget for the current executor spin, initializing a new deadline on the
+    /// first wait of that spin. Reading the sequence number under <see cref="spinWaitLock"/> prevents stale reads
+    /// across spin transitions, and concurrent callers share one deadline instead of each waiting the full timeout.
     /// </summary>
-    internal TimeSpan GetRemainingSpinGateWait(long generation, TimeSpan timeout)
+    internal TimeSpan GetRemainingSpinGateWait(TimeSpan timeout)
     {
         lock (spinWaitLock)
         {
+            long generation = Interlocked.Read(ref spinGeneration);
             long now = Stopwatch.GetTimestamp();
-            if (generation < waitGeneration)
-            {
-                return TimeSpan.Zero;
-            }
-
             if (generation > waitGeneration)
             {
                 waitGeneration = generation;
@@ -278,9 +273,10 @@ internal sealed class ROS2ExecutorLifecycle : IDisposable
 
             try
             {
+                // Advance before waiting on spinGate so callers blocked on a previous spin timeout see the new spin.
+                Interlocked.Increment(ref spinGeneration);
                 lock (spinGate)
                 {
-                    Interlocked.Increment(ref spinGeneration);
                     Ros2cs.SpinOnce(snapshot.Nodes, spinTimeout);
                 }
             }

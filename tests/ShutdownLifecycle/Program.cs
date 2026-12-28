@@ -32,6 +32,7 @@ internal static class Program
                 ? [CoreRejectsNodeDisposedDuringCreation, CoreRejectsNodeDisposedBeforePublication,
                     CoreReleasesNodeDisposedAfterPublication, CoreBacksOffSpinGateTimeoutPerSpin,
                     CoreConcurrentRemovalsShareOneWaitBudget,
+                    CoreAdvancesSpinGenerationBeforeWaitingForSpinGate,
                     WaitsForNotification, ConsumesNotificationDuringAttempt,
                     SchedulesNotificationAtBudgetLimit, LastOwnerReleaseCompletesPendingShutdown,
                     StandaloneContextReinitializes, NativeFailureBlocksFurtherShutdownAndInit]
@@ -701,6 +702,94 @@ internal static class Program
     {
         using var core = new ROS2UnityCore();
         CheckNodeDisposedAfterPublicationIsReleased(core, core.CreateNode, node => core.TryRemoveNode(node));
+    }
+
+    private static void CoreAdvancesSpinGenerationBeforeWaitingForSpinGate()
+    {
+        using var core = new ROS2UnityCore();
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        ROS2Node node = core.CreateNode("spin_generation_handoff");
+        var executor = (ROS2ExecutorLifecycle)typeof(ROS2UnityCore).GetField("executor", flags).GetValue(core);
+
+        TimeSpan waitTimeout = TimeSpan.FromSeconds(5);
+        int spinCount = 0;
+        using var spin1Entered = new ManualResetEventSlim();
+        using var releaseSpin1 = new ManualResetEventSlim();
+        using var holderWaiting = new ManualResetEventSlim();
+        using var holderAcquired = new ManualResetEventSlim();
+        using var releaseHolder = new ManualResetEventSlim();
+        using var removeStarted = new ManualResetEventSlim();
+        bool executorStopped = false;
+
+        Ros2cs.OnRemovePublisher = _ => true;
+        Ros2cs.OnSpinOnce = (nodes, _) =>
+        {
+            if (nodes.Count == 0)
+                return;
+
+            if (Interlocked.Increment(ref spinCount) == 1)
+            {
+                spin1Entered.Set();
+                releaseSpin1.Wait(waitTimeout);
+            }
+        };
+
+        try
+        {
+            // Step 1: exhaust spin 1's wait budget while SpinOnce is blocked.
+            Check(spin1Entered.Wait(waitTimeout), "First blocked spin did not start");
+            Check(!node.RemovePublisher(null), "Removal succeeded while spin 1 held the spin gate");
+
+            // Step 2: park a holder on spinGate before releasing spin 1 so it acquires the lock before spin 2.
+            var holderTask = Task.Run(() =>
+            {
+                holderWaiting.Set();
+                lock (executor.SpinGate)
+                {
+                    holderAcquired.Set();
+                    releaseHolder.Wait(waitTimeout);
+                }
+            });
+            Check(holderWaiting.Wait(waitTimeout), "Holder thread did not start waiting");
+            Thread.Sleep(20);
+            releaseSpin1.Set();
+            Check(holderAcquired.Wait(waitTimeout), "Holder thread did not acquire spinGate");
+            Check(Volatile.Read(ref spinCount) == 1,
+                $"Executor entered spin {Volatile.Read(ref spinCount)} before the holder acquired spinGate");
+
+            // Step 3: let the executor finish its loop delay and block on lock (spinGate) for spin 2.
+            Thread.Sleep(100);
+
+            // Step 4: remove while the holder keeps spinGate, then release after ~40 ms.
+            var removeTask = Task.Run(() =>
+            {
+                removeStarted.Set();
+                return node.RemovePublisher(null);
+            });
+            Check(removeStarted.Wait(waitTimeout), "Removal thread did not start");
+            Thread.Sleep(40);
+            releaseHolder.Set();
+
+            Check(holderTask.Wait(waitTimeout), "Holder thread did not finish");
+            Check(removeTask.Wait(waitTimeout), "Removal thread did not finish");
+            Check(removeTask.Result,
+                "Removal returned false without waiting after the executor advanced to the next spin");
+
+            Check(executor.Stop(), "Executor did not stop");
+            executorStopped = true;
+        }
+        finally
+        {
+            releaseSpin1.Set();
+            releaseHolder.Set();
+            if (!executorStopped)
+            {
+                try { executor.Stop(); } catch { }
+            }
+            Ros2cs.OnSpinOnce = null;
+            Ros2cs.OnRemovePublisher = _ => throw new NotSupportedException();
+        }
     }
 
     private static void CoreConcurrentRemovalsShareOneWaitBudget()
