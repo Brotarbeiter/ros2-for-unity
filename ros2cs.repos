@@ -27,9 +27,10 @@
 # - Updated the pin to the ros2cs v1.0.0-rc.2 release tag target (exact long-path loader, PR #48).
 # - Updated the pin to the merged ros2cs PR #51 interop, logging, and native loading hardening.
 # - Updated the pin to ros2cs main (f4e231dc), including Windows exact PATH search, entity cleanup hardening, modular layout, and the rosidl_generator_cs parallel build race fix.
+# - Updated the pin to ros2cs v1.2.0 (f8c767a3), ordering ros2cs_core after workspace message packages collected by STANDALONE_BUILD=ON.
 #
 repositories:
   src/ros2cs/:
     type: git
     url:     https://github.com/Brotarbeiter/ros2cs.git
-    version: f4e231dc4553c73f02c8ef8c53bf73df5e455cf2
+    version: f8c767a3bbd0239e5dc17d72c8d451f5acd5fbf7
