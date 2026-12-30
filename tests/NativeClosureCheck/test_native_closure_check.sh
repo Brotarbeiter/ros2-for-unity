@@ -58,6 +58,22 @@ gcc -shared -fPIC -Wl,-soname,libgone.so -o "$root/build/libgone.so" "$root/dep.
 gcc -shared -fPIC -o "$root/install/Plugins/libmain.so" "$root/main.c" -L"$root/build" -lgone
 expect "unresolved dependency" 1 "$root"
 
+# A hostile ambient LD_LIBRARY_PATH outside the workspace must not mask a missing plugin library.
+root=$(new_case hostile-ld-library-path)
+hostile_dir="$work/hostile-sys"
+mkdir -p "$hostile_dir"
+gcc -shared -fPIC -Wl,-soname,libhostile.so -o "$hostile_dir/libhostile.so" "$root/dep.c"
+gcc -shared -fPIC -o "$root/install/Plugins/libmain.so" "$root/main.c" -L"$hostile_dir" -lhostile
+status=0
+LD_LIBRARY_PATH="$hostile_dir" bash "$check" "$root/install/Plugins" "$root" "$root/ldd.log" >"$root/out.log" 2>&1 || status=$?
+if [ "$status" -eq 1 ]; then
+  echo "PASS unresolved dependency hidden by ambient LD_LIBRARY_PATH (exit $status)"
+else
+  echo "FAIL unresolved dependency hidden by ambient LD_LIBRARY_PATH: expected exit 1, got $status"
+  cat "$root/out.log"
+  failures=$((failures + 1))
+fi
+
 # Nothing to inspect is an inspection failure, not a pass.
 root=$(new_case empty)
 expect "empty plugin directory" 2 "$root"

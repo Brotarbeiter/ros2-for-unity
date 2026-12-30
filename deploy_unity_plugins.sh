@@ -166,7 +166,6 @@ copy_ros_runtime_share_closure() {
     ament_index_cpp
     fastcdr
     fastdds
-    fastrtps_cmake_module
     foonathan_memory_vendor
     rcpputils
     rcutils

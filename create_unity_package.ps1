@@ -3,7 +3,7 @@
 .SYNOPSIS
     Creates a 'unitypackage' from an input asset.
 .DESCRIPTION
-    This script creates a temporary Unity project in "%USERPROFILE%\AppData\Local\Temp" directory, copies the input asset, and makes a unity package out of it. Valid Unity license is required.
+    This script creates a fresh temporary Unity project under $Env:TEMP on every run, copies the input asset, and makes a unity package out of it. Valid Unity license is required.
 .PARAMETER unity_path
     Unity editor executable path
 .PARAMETER input_asset
@@ -22,6 +22,7 @@ Copyright (c) 2026 Jianbin Liu.
 Purpose:
 - Added strict/fail-fast Unity package creation.
 - Sanitized Unity-version-derived temporary paths before filesystem use.
+- Created the temporary Unity project in a fresh per-run directory instead of reusing a predictable shared temp path.
 #>
 Param (
     [Parameter(Mandatory=$true)][string]$unity_path,
@@ -149,7 +150,10 @@ $safe_unity_version = $unity_version -replace '[^A-Za-z0-9._-]', '_'
 if ([string]::IsNullOrEmpty($safe_unity_version)) {
     throw "Cannot derive a safe Unity version path from '$unity_version'."
 }
-$tmp_project_path = Join-Path -Path "$temp_dir" -ChildPath "ros2cs_unity_project\$safe_unity_version"
+# Use a fresh per-run directory so concurrent runs or pre-created paths under TEMP cannot collide or be reused.
+$tmp_project_root = Join-Path -Path "$temp_dir" -ChildPath ("ros2cs_unity_project_{0}" -f [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force -Path $tmp_project_root | Out-Null
+$tmp_project_path = Join-Path -Path $tmp_project_root -ChildPath $safe_unity_version
 $unityLogDir = Join-Path -Path "$temp_dir" -ChildPath ("ros2cs_unity_project_logs_{0}" -f [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $unityLogDir | Out-Null
 $createProjectLog = Join-Path -Path $unityLogDir -ChildPath "create_$safe_unity_version.log"
@@ -161,26 +165,14 @@ if ([string]::IsNullOrWhiteSpace($output_package_name)) {
 }
 $outputPackagePath = Join-Path -Path $output_dir -ChildPath "$output_package_name.unitypackage"
 
-# Create temp project
-if(Test-Path -LiteralPath "$tmp_project_path") {
-    if (-not (Assert-ProjectSentinel -ProjectPath $tmp_project_path)) {
-        Write-Host "Existing temporary project for Unity $unity_version is incomplete; recreating it."
-        Remove-Item -LiteralPath $tmp_project_path -Force -Recurse -ErrorAction Ignore
-    }
+# Create fresh temp project
+Write-Host "Creating Unity temporary project for Unity $unity_version in $tmp_project_path..."
+& "$unity_path" -createProject "$tmp_project_path" -batchmode -quit 2>&1 | Tee-Object -FilePath $createProjectLog | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "Unity project creation failed with exit code $LASTEXITCODE. See log: $createProjectLog"
 }
-if(Test-Path -LiteralPath "$tmp_project_path") {
-    Write-Host "Found existing temporary project for Unity $unity_version."
-    Remove-Item -LiteralPath $assetsPath -Force -Recurse -ErrorAction Ignore
-    New-Item -ItemType Directory -Force -Path $assetsPath | Out-Null
-} else {
-    Write-Host "Creating Unity temporary project for Unity $unity_version..."
-    & "$unity_path" -createProject "$tmp_project_path" -batchmode -quit 2>&1 | Tee-Object -FilePath $createProjectLog | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "Unity project creation failed with exit code $LASTEXITCODE. See log: $createProjectLog"
-    }
-    if (-not (Assert-ProjectSentinel -ProjectPath $tmp_project_path)) {
-        throw "Unity project creation completed but ProjectSettings\ProjectVersion.txt is missing. See log: $createProjectLog"
-    }
+if (-not (Assert-ProjectSentinel -ProjectPath $tmp_project_path)) {
+    throw "Unity project creation completed but ProjectSettings\ProjectVersion.txt is missing. See log: $createProjectLog"
 }
 
 # Copy asset
@@ -206,9 +198,9 @@ Assert-PackageCreated -PackagePath $outputPackagePath
 Write-Sha256File -PackagePath $outputPackagePath
 
 # Cleaning up happens only after a successful export so failed runs keep logs and project state for diagnosis.
+# Only the per-run directory created by this invocation is removed.
 Write-Host "Cleaning up temporary project..."
-Remove-Item -LiteralPath $assetsPath -Force -Recurse -ErrorAction Ignore
-New-Item -ItemType Directory -Force -Path $assetsPath | Out-Null
+Remove-Item -LiteralPath $tmp_project_root -Force -Recurse -ErrorAction Ignore
 
 Write-Host "Done!" -ForegroundColor Green
 

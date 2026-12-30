@@ -545,11 +545,26 @@ try {
             throw "metadata_generator.py failed with exit code $LASTEXITCODE"
         }
         $metadataSource = Join-Path -Path $scriptPath -ChildPath "src\Ros2ForUnity\metadata_ros2cs.xml"
-        $metadataWindowsDestination = Join-Path -Path $scriptPath -ChildPath "install\asset\Ros2ForUnity\Plugins\Windows\x86_64"
-        $metadataPluginDestination = Join-Path -Path $scriptPath -ChildPath "install\asset\Ros2ForUnity\Plugins"
-        # Keep one metadata copy beside platform native DLLs and one at Plugins root for platform-agnostic readers.
-        Copy-Item -LiteralPath $metadataSource -Destination $metadataWindowsDestination -Force
-        Copy-Item -LiteralPath $metadataSource -Destination $metadataPluginDestination -Force
+        $metadataTargets = @(
+            (Join-Path -Path $scriptPath -ChildPath "install\asset\Ros2ForUnity\Plugins\Windows\x86_64\metadata_ros2cs.xml"),
+            (Join-Path -Path $scriptPath -ChildPath "install\asset\Ros2ForUnity\Plugins\metadata_ros2cs.xml")
+        )
+        # Keep one metadata copy beside platform native DLLs and one at Plugins root, replacing atomically.
+        foreach ($metadataTarget in $metadataTargets) {
+            $metadataTmp = "$metadataTarget.tmp.$PID"
+            try {
+                [System.IO.File]::Copy($metadataSource, $metadataTmp, $true)
+                if (Test-Path -LiteralPath $metadataTarget -PathType Leaf) {
+                    [System.IO.File]::Replace($metadataTmp, $metadataTarget, $null)
+                } else {
+                    [System.IO.File]::Move($metadataTmp, $metadataTarget)
+                }
+            } finally {
+                if (Test-Path -LiteralPath $metadataTmp -PathType Leaf) {
+                    Remove-Item -LiteralPath $metadataTmp -Force -ErrorAction SilentlyContinue
+                }
+            }
+        }
     }
 }
 finally {
