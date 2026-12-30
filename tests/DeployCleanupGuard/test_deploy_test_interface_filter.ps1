@@ -67,6 +67,17 @@ try {
     foreach ($name in $nativeExcluded + $nativeKept) { New-FixtureFile "$install\bin\$name" }
     New-FixtureFile "$install\standalone\$($nativeExcluded[0])"
     New-FixtureFile "$install\resources\$($nativeExcluded[4])"
+    $precedenceDll = "rosgraph_msgs__rosidl_typesupport_c.dll"
+    New-FixtureFile "$install\bin\$precedenceDll"
+    [IO.File]::WriteAllText("$install\bin\$precedenceDll", "built-by-ros2cs")
+    New-FixtureFile "$install\standalone\$precedenceDll"
+    [IO.File]::WriteAllText("$install\standalone\$precedenceDll", "stale-ros2-distro-fallback-copy")
+    (Get-Item -LiteralPath "$install\standalone\$precedenceDll").LastWriteTime = (Get-Date).AddHours(-1)
+    $pyExcluded = @("rosgraph_msgs__rosidl_generator_py.dll", "rmw_dds_common__rosidl_generator_py.dll", "custom_python.dll")
+    foreach ($name in $pyExcluded) {
+        New-FixtureFile "$install\standalone\$name"
+        New-FixtureFile "$install\resources\$name"
+    }
     foreach ($name in @("rcl.dll", "class_loader.dll", "fastrtps-2.14.dll", "rmw_implementation.dll",
                         "rcl_logging_interface.dll", "rcl_logging_noop.dll", "rcl_logging_spdlog.dll", "yaml.dll")) {
         New-FixtureFile "$install\standalone\$name"
@@ -94,6 +105,14 @@ try {
     }
     foreach ($name in $managedKept) { Assert-File "$plugins\$name" }
     foreach ($name in $nativeKept) { Assert-File "$native\$name" }
+    Assert-File "$native\$precedenceDll"
+    if ([IO.File]::ReadAllText("$native\$precedenceDll") -ne "built-by-ros2cs") {
+        throw "install/bin DLL must override standalone fallback copy for '$precedenceDll'."
+    }
+    foreach ($name in $pyExcluded) {
+        Assert-Absent "$native\$name"
+    }
+    Assert-File "$native\rcl.dll"
     foreach ($share in @("$native\share", $streamingShare)) {
         Assert-Absent "$share\$package"
         Assert-Absent "$share\$index\packages\$package"

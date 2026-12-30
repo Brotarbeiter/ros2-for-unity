@@ -5,6 +5,7 @@
 # - Made optional standalone-library copies non-fatal when the source directory is absent.
 # - Replaced PowerShell -Exclude directory filtering with explicit file-name predicates.
 # - Added deployment timing and required managed/native file checks.
+# - Excluded Python binding DLLs from standalone/resource deploys and deployed install/bin last so built DLLs win.
 
 Param (
     [Parameter(Mandatory=$false, Position=0)][string]$pluginDir = "",
@@ -88,28 +89,28 @@ try {
 
         Write-Host "Plugins copied to: '$pluginDir'" -ForegroundColor Green
         Write-Host "Copying libraries to: '$windowsPluginDir' ..."
-        $binDir = Join-Path -Path $installRoot -ChildPath "bin"
-        if (-not (Test-Path -LiteralPath $binDir)) {
-            throw "Native library source directory does not exist: $binDir"
-        }
-        Invoke-Timed "native bin DLL deploy" {
-            Copy-FilesWithRobocopy -Source $binDir -Destination $windowsPluginDir -Includes @("*.*") -Excludes @("*_py.dll", "*_python.dll") -ExcludeNamePattern $testInterfaceNativePattern
-        }
-
-        # Standalone/resource outputs are optional; non-standalone builds must still deploy the core plugins.
+        # Standalone/resource outputs are optional; deploy them before install/bin so freshly
+        # built ros2cs libraries always win over fallback copies from the ROS 2 installation.
         $standaloneDir = Join-Path -Path $installRoot -ChildPath "standalone"
         $hasStandaloneDir = Test-Path -LiteralPath $standaloneDir
         if($hasStandaloneDir) {
             Invoke-Timed "standalone DLL deploy" {
-                Copy-FilesWithRobocopy -Source $standaloneDir -Destination $windowsPluginDir -Includes @("*.dll") -ExcludeNamePattern $testInterfaceNativePattern
+                Copy-FilesWithRobocopy -Source $standaloneDir -Destination $windowsPluginDir -Includes @("*.dll") -Excludes @("*_py.dll", "*_python.dll") -ExcludeNamePattern $testInterfaceNativePattern
             }
         }
         $resourcesDir = Join-Path -Path $installRoot -ChildPath "resources"
         $hasResourcesDir = Test-Path -LiteralPath $resourcesDir
         if($hasResourcesDir) {
             Invoke-Timed "resource DLL deploy" {
-                Copy-FilesWithRobocopy -Source $resourcesDir -Destination $windowsPluginDir -Includes @("*.dll") -ExcludeNamePattern $testInterfaceNativePattern
+                Copy-FilesWithRobocopy -Source $resourcesDir -Destination $windowsPluginDir -Includes @("*.dll") -Excludes @("*_py.dll", "*_python.dll") -ExcludeNamePattern $testInterfaceNativePattern
             }
+        }
+        $binDir = Join-Path -Path $installRoot -ChildPath "bin"
+        if (-not (Test-Path -LiteralPath $binDir)) {
+            throw "Native library source directory does not exist: $binDir"
+        }
+        Invoke-Timed "native bin DLL deploy" {
+            Copy-FilesWithRobocopy -Source $binDir -Destination $windowsPluginDir -Includes @("*.*") -Excludes @("*_py.dll", "*_python.dll") -ExcludeNamePattern $testInterfaceNativePattern
         }
 
         foreach ($ros2Root in Find-RosRootCandidates) {

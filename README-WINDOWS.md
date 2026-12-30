@@ -6,6 +6,7 @@ Modifications by Jianbin Liu:
 - Documented the ROS 2 Humble Windows standalone artifact line and its validation boundary.
 - Documented the Unity test host, the Plan30 Windows evidence, and Linux Player builds from the Windows Editor.
 - Documented native plugin directory registration, custom package rules and the measured path limits; moved the evidence to README.md and removed the local Unity Load smoke project.
+- Updated target release to v1.2.0 and documented standalone/bin deployment precedence and Python DLL exclusion.
 -->
 
 # ROS2 For Unity - Windows 10/11
@@ -15,8 +16,9 @@ This readme contains information specific to Windows. For general information, p
 The Windows standalone packages cover ROS 2 Humble, Jazzy and Lyrical on Windows 10 LTSC. The current
 validation evidence and its scope are listed under
 [Current verification status](README.md#current-verification-status). Windows 11 should be verified
-separately before making release claims. Latest packaged Windows release:
-[`v1.1.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.1.0).
+separately before making release claims. Latest published Windows release:
+[`v1.1.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.1.0); target release:
+[`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0).
 
 ## Current toolchain policy
 
@@ -73,7 +75,7 @@ It is necessary to complete the `ros2cs` Windows prerequisites for the same bran
   * Build scripts print a phase timing summary covering metadata generation, ros2cs build, Unity asset staging, plugin deploy, and metadata copy.
   * Use `-quiet` to reduce live colcon terminal output while keeping logs under the configured colcon log base. Use `-console_direct` to preserve the chatty `console_direct+` output.
   * `build.ps1` warns when the local `src\ros2cs` checkout does not match `ros2cs.repos`; pass `-strict_pin` to make the mismatch fail the build.
-  * Windows standalone deployment validates required managed and native closure files after copy, including `ros2cs_common.dll`, `ros2cs_core.dll`, `rcl.dll`, `class_loader.dll`, `fastdds*.dll`, `rmw_implementation.dll`, `rcl_logging_implementation.dll`, `rosidl_buffer_backend_registry.dll`, and the required ament index entries.
+  * Windows standalone deployment copies `install/standalone` and `install/resources` before `install/bin` (so freshly built `ros2cs` DLLs always take precedence over base ROS 2 fallback copies), excludes `*_py.dll` / `*_python.dll` from all three directories, and validates required managed and native closure files after copy, including `ros2cs_common.dll`, `ros2cs_core.dll`, `rcl.dll`, `class_loader.dll`, `fastdds*.dll`, `rmw_implementation.dll`, `rcl_logging_implementation.dll`, `rosidl_buffer_backend_registry.dll`, and the required ament index entries.
 * Unity Asset is ready to import into your Unity project. You can find it in `install/asset/` directory.
 * (optionally) To create `.unitypackage` in `install/unity_package`
   ```powershell
