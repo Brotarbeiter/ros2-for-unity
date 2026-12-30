@@ -14,6 +14,7 @@
 // limitations under the License.
 
 using System;
+using System.Threading;
 using UnityEngine;
 
 namespace ROS2
@@ -25,7 +26,6 @@ namespace ROS2
 public class ROS2Clock : IDisposable
 {
     private ITimeSource _timeSource;
-    private bool disposed;
 
     /// <summary>
     /// Creates a clock backed by ROS2TimeSource.
@@ -38,9 +38,10 @@ public class ROS2Clock : IDisposable
     /// Creates a clock backed by the supplied time source.
     /// </summary>
     /// <param name="ts">Time source used for all subsequent timestamp updates.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="ts"/> is null.</exception>
     public ROS2Clock(ITimeSource ts)
     {
-        _timeSource = ts;
+        _timeSource = ts ?? throw new ArgumentNullException(nameof(ts));
     }
 
     /// <summary>
@@ -90,33 +91,31 @@ public class ROS2Clock : IDisposable
 
     private void GetCurrentTime(out int seconds, out uint nanoseconds)
     {
-        if (disposed || _timeSource == null)
+        ITimeSource timeSource = Volatile.Read(ref _timeSource);
+        if (timeSource == null)
         {
             throw new ObjectDisposedException(nameof(ROS2Clock));
         }
-        if (!_timeSource.GetTime(out seconds, out nanoseconds))
+        if (!timeSource.GetTime(out seconds, out nanoseconds))
         {
+            if (Volatile.Read(ref _timeSource) == null)
+            {
+                throw new ObjectDisposedException(nameof(ROS2Clock));
+            }
             throw new InvalidOperationException("Cannot acquire valid ROS2 time from the configured time source.");
         }
     }
 
     /// <summary>
-    /// Disposes the owned time source when it implements IDisposable.
+    /// Disposes the owned time source at most once when it implements IDisposable.
     /// </summary>
     public void Dispose()
     {
-        if (disposed)
-        {
-            return;
-        }
-
-        IDisposable disposableTimeSource = _timeSource as IDisposable;
-        if (disposableTimeSource != null)
+        ITimeSource timeSource = Interlocked.Exchange(ref _timeSource, null);
+        if (timeSource is IDisposable disposableTimeSource)
         {
             disposableTimeSource.Dispose();
         }
-        _timeSource = null;
-        disposed = true;
     }
 }
 

@@ -30,13 +30,21 @@ public class ROS2TimeSource : ITimeSource, IDisposable
 {
   private readonly object clockMutex = new object();
   private ROS2.Clock clock;
+  private volatile bool disposed;
 
   /// <summary>
   /// Acquires the current ROS 2 clock value.
   /// </summary>
-  /// <returns>False when ROS 2 is not initialized or has already shut down; otherwise true.</returns>
+  /// <returns>False when ROS 2 is not initialized, has already shut down, or this time source has been disposed; otherwise true.</returns>
   public bool GetTime(out int seconds, out uint nanoseconds)
   {
+    if (disposed)
+    {
+      seconds = 0;
+      nanoseconds = 0;
+      return false;
+    }
+
     if (!ROS2.Ros2cs.Ok())
     {
       seconds = 0;
@@ -48,6 +56,13 @@ public class ROS2TimeSource : ITimeSource, IDisposable
     RosTime now;
     lock (clockMutex)
     {
+      if (disposed)
+      {
+        seconds = 0;
+        nanoseconds = 0;
+        return false;
+      }
+
       if (clock == null)
       { // Create a clock which uses system time.
         clock = new ROS2.Clock();
@@ -61,16 +76,23 @@ public class ROS2TimeSource : ITimeSource, IDisposable
   }
 
   /// <summary>
-  /// Releases the lazily-created ros2cs clock, if one was created.
+  /// Releases the lazily-created ros2cs clock, if one was created, and prevents future recreation.
   /// </summary>
   public void Dispose()
   {
     lock (clockMutex)
     {
-      if (clock != null)
+      if (disposed)
       {
-        clock.Dispose();
-        clock = null;
+        return;
+      }
+
+      disposed = true;
+      ROS2.Clock clockToDispose = clock;
+      clock = null;
+      if (clockToDispose != null)
+      {
+        clockToDispose.Dispose();
       }
     }
   }

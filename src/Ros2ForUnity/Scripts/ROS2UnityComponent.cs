@@ -476,8 +476,17 @@ public class ROS2UnityComponent : MonoBehaviour
     /// </summary>
     internal void DeferParticipantRemoval(Func<bool> removal)
     {
+        if (removal == null)
+        {
+            return;
+        }
+
         lock (mutex)
         {
+            if (disposed)
+            {
+                return;
+            }
             pendingParticipantRemovals.Add(removal);
         }
     }
@@ -510,7 +519,10 @@ public class ROS2UnityComponent : MonoBehaviour
             {
                 lock (mutex)
                 {
-                    pendingParticipantRemovals.Add(removal);
+                    if (!disposed)
+                    {
+                        pendingParticipantRemovals.Add(removal);
+                    }
                 }
             }
         }
@@ -822,6 +834,7 @@ public class ROS2UnityComponent : MonoBehaviour
             ros2csNodes = null;
             cachedSnapshot = null;
             executingSnapshot = null;
+            pendingParticipantRemovals.Clear();
             ROS2ExecutorLifecycle lifecycle = executor;
             executor = null;
             nodeSnapshotInFlight = false;

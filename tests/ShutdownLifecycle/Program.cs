@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ROS2;
 
-internal static class Program
+internal static partial class Program
 {
     private static void Main(string[] args)
     {
@@ -26,13 +26,17 @@ internal static class Program
             Action[] tests = [DeferredComponentNodeReleasePreservesTerminalFailure,
                 ComponentRejectsNodeDisposedDuringCreation, ComponentRejectsNodeDisposedBeforePublication,
                 ComponentReleasesNodeDisposedAfterPublication,
-                ComponentBacksOffSpinGateTimeoutPerSpin];
+                ComponentBacksOffSpinGateTimeoutPerSpin,
+                ComponentRollsBackNativeNodeWhenClockCreationThrows,
+                ComponentDetachClearsAndRejectsDeferredParticipantRemovals];
 #else
             Action[] tests = args.Length == 0
                 ? [CoreRejectsNodeDisposedDuringCreation, CoreRejectsNodeDisposedBeforePublication,
                     CoreReleasesNodeDisposedAfterPublication, CoreBacksOffSpinGateTimeoutPerSpin,
                     CoreConcurrentRemovalsShareOneWaitBudget,
                     CoreAdvancesSpinGenerationBeforeWaitingForSpinGate,
+                    CoreRollsBackNativeNodeWhenClockCreationThrows,
+                    CoreParticipantRemovalsUseSpinGateBackoff,
                     WaitsForNotification, ConsumesNotificationDuringAttempt,
                     SchedulesNotificationAtBudgetLimit, LastOwnerReleaseCompletesPendingShutdown,
                     StandaloneContextReinitializes, NativeFailureBlocksFurtherShutdownAndInit]
@@ -47,6 +51,8 @@ internal static class Program
                     "node-terminal" => [TerminalNodeLeavesExecutorAndIsReportedOnShutdown],
                     "node-next-generation" => [SuccessfulInitClearsPriorNodeReleaseErrors],
                     "node-late-error" => [LateNodeReleaseErrorsStayWithTheirGeneration],
+                    "node-clock-terminal" => [CoreClockFailureTerminalRollbackIsRecordedOnShutdown],
+                    "lazy-path-recovery" => [LazyPathLookupRecoversAfterTransientError],
                     _ => throw new ArgumentException("Unknown scenario: " + args[0])
                 };
 #endif

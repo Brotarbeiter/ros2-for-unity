@@ -539,6 +539,12 @@ public abstract class Sensor<T> : ISensor where T : class, MessageWithHeader, ne
     void CalculateFrameTime()
     {
         double maxFrameFreq = 1.0 / Time.fixedDeltaTime;
+        if (Double.IsNaN(desiredUpdateFreq))
+        {
+            Debug.LogWarning("Desired frame rate cannot be NaN; minimum frequency of "
+                             + MinimumFrequencyHz + " applied instead");
+            desiredUpdateFreq = MinimumFrequencyHz;
+        }
         if (desiredUpdateFreq > maxFrameFreq)
         {
             Debug.LogWarning("Desired frame rate of " + desiredUpdateFreq + " can't be met, "
