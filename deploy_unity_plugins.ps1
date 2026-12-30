@@ -110,7 +110,7 @@ try {
             throw "Native library source directory does not exist: $binDir"
         }
         Invoke-Timed "native bin DLL deploy" {
-            Copy-FilesWithRobocopy -Source $binDir -Destination $windowsPluginDir -Includes @("*.*") -Excludes @("*_py.dll", "*_python.dll") -ExcludeNamePattern $testInterfaceNativePattern
+            Copy-FilesWithRobocopy -Source $binDir -Destination $windowsPluginDir -Includes @("*.*") -Excludes @("*_py.dll", "*_python.dll") -ExcludeNamePattern $testInterfaceNativePattern -ForceOverwrite
         }
 
         foreach ($ros2Root in Find-RosRootCandidates) {

@@ -73,6 +73,27 @@ try {
     New-FixtureFile "$install\standalone\$precedenceDll"
     [IO.File]::WriteAllText("$install\standalone\$precedenceDll", "stale-ros2-distro-fallback-copy")
     (Get-Item -LiteralPath "$install\standalone\$precedenceDll").LastWriteTime = (Get-Date).AddHours(-1)
+    # Same byte length, timestamp, and attributes as standalone copy to verify same-metadata overwrite.
+    $sameMetaDll = "statistics_msgs__rosidl_typesupport_c.dll"
+    $sameMetaTime = (Get-Date "2026-01-01T00:00:00Z").ToUniversalTime()
+    New-FixtureFile "$install\bin\$sameMetaDll"
+    New-FixtureFile "$install\standalone\$sameMetaDll"
+    [IO.File]::WriteAllText("$install\bin\$sameMetaDll", "built-bin-copy")
+    [IO.File]::WriteAllText("$install\standalone\$sameMetaDll", "stale-old-copy")
+    (Get-Item -LiteralPath "$install\bin\$sameMetaDll").LastWriteTimeUtc = $sameMetaTime
+    (Get-Item -LiteralPath "$install\standalone\$sameMetaDll").LastWriteTimeUtc = $sameMetaTime
+    $sameAttr = (Get-Item -LiteralPath "$install\standalone\$sameMetaDll").Attributes
+    (Get-Item -LiteralPath "$install\bin\$sameMetaDll").Attributes = $sameAttr
+    # Same byte length and timestamp with different attributes to verify tweaked-attribute overwrite.
+    $tweakedAttrDll = "type_description_interfaces__rosidl_typesupport_c.dll"
+    New-FixtureFile "$install\bin\$tweakedAttrDll"
+    New-FixtureFile "$install\standalone\$tweakedAttrDll"
+    [IO.File]::WriteAllText("$install\bin\$tweakedAttrDll", "built-bin-copy")
+    [IO.File]::WriteAllText("$install\standalone\$tweakedAttrDll", "stale-old-copy")
+    (Get-Item -LiteralPath "$install\bin\$tweakedAttrDll").LastWriteTimeUtc = $sameMetaTime
+    (Get-Item -LiteralPath "$install\standalone\$tweakedAttrDll").LastWriteTimeUtc = $sameMetaTime
+    (Get-Item -LiteralPath "$install\bin\$tweakedAttrDll").Attributes = [IO.FileAttributes]::Archive
+    (Get-Item -LiteralPath "$install\standalone\$tweakedAttrDll").Attributes = [IO.FileAttributes]::Normal
     $pyExcluded = @("rosgraph_msgs__rosidl_generator_py.dll", "rmw_dds_common__rosidl_generator_py.dll", "custom_python.dll")
     foreach ($name in $pyExcluded) {
         New-FixtureFile "$install\standalone\$name"
@@ -108,6 +129,14 @@ try {
     Assert-File "$native\$precedenceDll"
     if ([IO.File]::ReadAllText("$native\$precedenceDll") -ne "built-by-ros2cs") {
         throw "install/bin DLL must override standalone fallback copy for '$precedenceDll'."
+    }
+    Assert-File "$native\$sameMetaDll"
+    if ([IO.File]::ReadAllText("$native\$sameMetaDll") -ne "built-bin-copy") {
+        throw "install/bin DLL must override same-metadata standalone copy for '$sameMetaDll'."
+    }
+    Assert-File "$native\$tweakedAttrDll"
+    if ([IO.File]::ReadAllText("$native\$tweakedAttrDll") -ne "built-bin-copy") {
+        throw "install/bin DLL must override tweaked-attribute standalone copy for '$tweakedAttrDll'."
     }
     foreach ($name in $pyExcluded) {
         Assert-Absent "$native\$name"

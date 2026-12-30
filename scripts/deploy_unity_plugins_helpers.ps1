@@ -86,7 +86,8 @@ function Copy-FilesWithRobocopy {
         [Parameter(Mandatory=$true)][string]$Destination,
         [string[]]$Includes = @("*.*"),
         [string[]]$Excludes = @(),
-        [string]$ExcludeNamePattern
+        [string]$ExcludeNamePattern,
+        [switch]$ForceOverwrite
     )
 
     if (-not (Test-Path -LiteralPath $Source)) {
@@ -105,6 +106,15 @@ function Copy-FilesWithRobocopy {
     }
     # Copy retries are deliberately short: CI/local artifact builds should fail fast on persistent locks.
     $robocopyArgs += @("/R:1", "/W:0", "/NP", "/NFL", "/NDL", "/NJH", "/NJS")
+    $existingFiles = $null
+    if ($ForceOverwrite) {
+        $existingFiles = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        if (Test-Path -LiteralPath $Destination -PathType Container) {
+            foreach ($destItem in Get-ChildItem -LiteralPath $Destination -File) {
+                $null = $existingFiles.Add($destItem.Name)
+            }
+        }
+    }
 
     & robocopy @robocopyArgs
     $robocopyExitCode = $LASTEXITCODE
@@ -113,6 +123,25 @@ function Copy-FilesWithRobocopy {
         throw "robocopy failed from '$Source' to '$Destination' with exit code $robocopyExitCode"
     }
     $global:LASTEXITCODE = 0
+
+    if ($ForceOverwrite -and $existingFiles.Count -gt 0) {
+        # Robocopy 10.0.19041 skips content overwrites on same-metadata and tweaked-attribute files
+        # even with /IS /IT, so overwrite colliding destination files explicitly to preserve precedence.
+        foreach ($srcFile in Get-ChildItem -LiteralPath $Source -File) {
+            if (-not $existingFiles.Contains($srcFile.Name)) { continue }
+            $included = $false
+            foreach ($inc in $Includes) {
+                if ($inc -eq "*.*" -or $srcFile.Name -like $inc) { $included = $true; break }
+            }
+            if (-not $included) { continue }
+            $excluded = $false
+            foreach ($exc in $Excludes) {
+                if ($srcFile.Name -like $exc) { $excluded = $true; break }
+            }
+            if ($excluded) { continue }
+            [System.IO.File]::Copy($srcFile.FullName, (Join-Path -Path $Destination -ChildPath $srcFile.Name), $true)
+        }
+    }
 }
 
 # Returns true only when no existing component of Path below Base is a symbolic link or junction.
