@@ -3,7 +3,7 @@
 <!--
 Modifications Copyright (c) 2026 Jianbin Liu.
 Modifications by Jianbin Liu:
-- Routed enforcement contact language to the JianbinLiu-CFLab fork maintainer instead of RobotecAI upstream.
+- Routed enforcement contact language to the Brotarbeiter fork maintainer instead of RobotecAI upstream.
 -->
 
 ## Our Pledge
@@ -66,7 +66,7 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the maintainer of this fork through the contact methods listed on
-the [JianbinLiu-CFLab GitHub profile](https://github.com/JianbinLiu-CFLab).
+the [Brotarbeiter GitHub profile](https://github.com/Brotarbeiter).
 Do not publish private conduct reports in public issues unless you intentionally
 want the report to be public.
 All complaints will be reviewed and investigated promptly and fairly.

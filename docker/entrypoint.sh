@@ -17,7 +17,7 @@ source "/opt/ros/$ROS_DISTRO/setup.bash"
 set -u
 
 # These overrides let CI build a fork/ref without baking repository identity into the image.
-R2FU_REPO=${R2FU_REPO:-https://github.com/JianbinLiu-CFLab/ros2-for-unity.git}
+R2FU_REPO=${R2FU_REPO:-https://github.com/Brotarbeiter/ros2-for-unity.git}
 R2FU_REF=${R2FU_REF:-main}
 R2FU_WORKDIR=${R2FU_WORKDIR:-/workdir/ros2-for-unity}
 R2FU_CLONE_TMP=${R2FU_CLONE_TMP:-/workdir/.ros2-for-unity}

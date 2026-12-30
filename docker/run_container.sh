@@ -13,7 +13,7 @@ SCRIPT=$(readlink -f "$0")
 SCRIPTPATH=$(dirname "$SCRIPT")
 IMAGE_NAME=${R2FU_DOCKER_IMAGE:-ros2-for-unity}
 CONTAINER_NAME=${R2FU_DOCKER_CONTAINER_NAME:-ros2-for-unity}
-R2FU_REPO=${R2FU_REPO:-https://github.com/JianbinLiu-CFLab/ros2-for-unity.git}
+R2FU_REPO=${R2FU_REPO:-https://github.com/Brotarbeiter/ros2-for-unity.git}
 R2FU_REF=${R2FU_REF:-main}
 R2FU_LOCAL_CHECKOUT=${R2FU_LOCAL_CHECKOUT:-}
 

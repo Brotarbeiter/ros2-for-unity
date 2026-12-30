@@ -18,7 +18,7 @@ This readme contains information specific to Ubuntu. For general information, pl
 | Local WSL2 (Ubuntu 24.04) standalone ZIP build, `ros2cs` tests, native closure without ROS sourced | no local base | verified | no local base |
 | Linux Unity Player (built from the Windows Editor, run in WSL2 without ROS sourced) | not run | verified (Mono and IL2CPP, Unity 6000.3.14f1)¹ | not run |
 
-¹ Jazzy Linux ZIP from Plan30 B6 (R2FU `ae3026d`) with the `PostInstall.cs` fix from [#45](https://github.com/JianbinLiu-CFLab/ros2-for-unity/pull/45), which copies the
+¹ Jazzy Linux ZIP from Plan30 B6 (R2FU `ae3026d`) with the `PostInstall.cs` fix from [#45](https://github.com/Brotarbeiter/ros2-for-unity/pull/45), which copies the
 Linux metadata into Linux Players built from a Windows Editor. Without that fix the Player starts without
 `metadata_ros2cs.xml`.
 
@@ -32,7 +32,7 @@ We assume that the working directory is `~/ros2-for-unity` and that a ROS 2 inst
 ### Prerequisites
 
 Complete the prerequisites of this fork's `ros2cs`
-([README-UBUNTU.md](https://github.com/JianbinLiu-CFLab/ros2cs/blob/main/README-UBUNTU.md#prerequisites)):
+([README-UBUNTU.md](https://github.com/Brotarbeiter/ros2cs/blob/main/README-UBUNTU.md#prerequisites)):
 .NET 10 SDK, `vcstool`, `patchelf`, and the RMW packages to ship (`rmw_fastrtps_cpp`,
 `rmw_cyclonedds_cpp`, and on Lyrical `rmw_zenoh_cpp`).
 
@@ -40,7 +40,7 @@ Complete the prerequisites of this fork's `ros2cs`
 
 * Clone this project.
     ```bash
-    git clone https://github.com/JianbinLiu-CFLab/ros2-for-unity.git ~/ros2-for-unity
+    git clone https://github.com/Brotarbeiter/ros2-for-unity.git ~/ros2-for-unity
     ```
 * Source your ROS 2 installation in each new terminal. `setup.bash` sets `ROS_DISTRO`.
     ```bash
