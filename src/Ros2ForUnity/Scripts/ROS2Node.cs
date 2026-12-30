@@ -95,7 +95,35 @@ public class ROS2Node : IDisposable
             throw new ObjectDisposedException(nameof(ROS2Node), $"ROS2 node '{name}' was disposed during creation.");
         }
         NativeNode = node;
-        clock = new ROS2Clock();
+        try
+        {
+            clock = new ROS2Clock();
+        }
+        catch
+        {
+            NativeReleaseResult releaseResult = NativeReleaseResult.Succeeded;
+            Exception releaseError = null;
+            try
+            {
+                releaseResult = Ros2cs.TryRemoveNode(node, out releaseError);
+            }
+            catch (Exception rollbackException)
+            {
+                releaseResult = NativeReleaseResult.TerminalFailure;
+                releaseError = rollbackException;
+            }
+
+            if (releaseResult == NativeReleaseResult.TerminalFailure)
+            {
+                ROS2ForUnity.RecordTerminalNodeRelease(
+                    contextGeneration,
+                    releaseError ?? new InvalidOperationException("Native release failed for ROS2 node '" + name + "'."));
+            }
+
+            node = null;
+            disposed = true;
+            throw;
+        }
     }
 
     /// <summary>

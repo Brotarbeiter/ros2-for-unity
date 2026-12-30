@@ -75,8 +75,11 @@ internal class ROS2ForUnity : IDisposable
     private static readonly string[] supportedVersionsOrdered = { "foxy", "galactic", "humble", "jazzy", "lyrical", "rolling" };
     private static readonly HashSet<string> supportedVersions = new HashSet<string>(supportedVersionsOrdered);
     private static readonly string supportedVersionsString = String.Join(", ", supportedVersionsOrdered);
-    private static readonly Lazy<string> ros2ForUnityPath = new Lazy<string>(ComputeRos2ForUnityPath);
-    private static readonly Lazy<string> pluginPath = new Lazy<string>(ComputePluginPath);
+    // PublicationOnly avoids caching transient off-main-thread Unity API exceptions before prewarm runs.
+    private static readonly Lazy<string> ros2ForUnityPath =
+        new Lazy<string>(ComputeRos2ForUnityPath, LazyThreadSafetyMode.PublicationOnly);
+    private static readonly Lazy<string> pluginPath =
+        new Lazy<string>(ComputePluginPath, LazyThreadSafetyMode.PublicationOnly);
     // Kept as a field so the exact delegate instance can be unregistered during shutdown.
     private static ConsoleCancelEventHandler consoleCancelHandler;
     private const string Ros2csSpinFallbackEnvVar = "ROS2CS_SPIN_FALLBACK";

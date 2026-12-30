@@ -24,10 +24,11 @@ jobs:
         run: |
           project=tests/ShutdownLifecycle/ShutdownLifecycle.csproj
           dotnet run --project "$project" --configuration Release
-          for scenario in retry-recovery retry-terminal init-rollback init-throws init-throws-terminal node-terminal node-next-generation node-late-error; do
+          for scenario in retry-recovery retry-terminal init-rollback init-throws init-throws-terminal node-terminal node-next-generation node-late-error node-clock-terminal lazy-path-recovery; do
             dotnet run --project "$project" --configuration Release --no-build -- "$scenario"
           done
           dotnet run --project "$project" --configuration Release -p:TestUnityComponent=true
+          dotnet run --project tests/RuntimeTimeAndSensor/RuntimeTimeAndSensor.csproj --configuration Release
 
       - name: Test plugin cleanup guard
         run: bash tests/DeployCleanupGuard/test_deploy_cleanup_guard.sh

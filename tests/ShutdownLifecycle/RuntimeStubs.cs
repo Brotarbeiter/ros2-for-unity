@@ -22,9 +22,9 @@ namespace ROS2
         Service<I, O> CreateService<I, O>(string topic, Func<I, O> callback, QualityOfServiceProfile qos) where I : Message, new() where O : Message, new() => throw new NotSupportedException();
         Client<I, O> CreateClient<I, O>(string topic, QualityOfServiceProfile qos) where I : Message, new() where O : Message, new() => throw new NotSupportedException();
         bool RemovePublisher(IPublisherBase value) => Ros2cs.OnRemovePublisher(value);
-        bool RemoveSubscription(ISubscriptionBase value) => throw new NotSupportedException();
-        bool RemoveService(IServiceBase value) => throw new NotSupportedException();
-        bool RemoveClient(IClientBase value) => throw new NotSupportedException();
+        bool RemoveSubscription(ISubscriptionBase value) => Ros2cs.OnRemoveSubscription(value);
+        bool RemoveService(IServiceBase value) => Ros2cs.OnRemoveService(value);
+        bool RemoveClient(IClientBase value) => Ros2cs.OnRemoveClient(value);
     }
 
     public class Message { }
@@ -78,6 +78,9 @@ namespace ROS2
         internal static Func<NativeReleaseResult> ShutdownOutcome = () => NativeReleaseResult.Succeeded;
         internal static Func<INode, NativeReleaseResult> NodeOutcome = _ => NativeReleaseResult.Succeeded;
         internal static Func<IPublisherBase, bool> OnRemovePublisher = _ => throw new NotSupportedException();
+        internal static Func<ISubscriptionBase, bool> OnRemoveSubscription = _ => throw new NotSupportedException();
+        internal static Func<IServiceBase, bool> OnRemoveService = _ => throw new NotSupportedException();
+        internal static Func<IClientBase, bool> OnRemoveClient = _ => throw new NotSupportedException();
         internal static Func<string> OnGetRmwImplementation = () => "test";
         internal static readonly Exception RetryableError = new InvalidOperationException("Injected retryable shutdown failure");
         internal static readonly Exception TerminalError = new InvalidOperationException("Injected terminal shutdown failure");
@@ -201,10 +204,16 @@ namespace UnityEngine
 
     internal static class Application
     {
+        private static string dataPathValue;
+        internal static Func<string> OnGetDataPath;
         internal static RuntimePlatform platform => RuntimePlatform.LinuxEditor;
         internal static bool isEditor => true;
-        internal static string dataPath { get; set; }
-        internal static string streamingAssetsPath => dataPath;
+        internal static string dataPath
+        {
+            get => OnGetDataPath != null ? OnGetDataPath() : dataPathValue;
+            set => dataPathValue = value;
+        }
+        internal static string streamingAssetsPath => dataPathValue;
         internal static void Quit(int exitCode) => throw new InvalidOperationException("Application quit: " + exitCode);
     }
 
