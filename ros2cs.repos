@@ -1,8 +1,8 @@
 # Modifications Copyright (c) 2026 Jianbin Liu.
 #
 # Modifications by Jianbin Liu:
-# - Pointed the ros2cs dependency to the JianbinLiu-CFLab fork.
-# - Pointed ros2cs to the JianbinLiu-CFLab mainline carrying the verified Jazzy/lifecycle fixes.
+# - Pointed the ros2cs dependency to the Brotarbeiter fork.
+# - Pointed ros2cs to the Brotarbeiter mainline carrying the verified Jazzy/lifecycle fixes.
 # - Pinned the dependency to a verified ros2cs commit hash for reproducible public builds.
 # - Updated the pin to include the rosidl_python path-length root-cause fix and v0.5.0 release baseline.
 # - Updated the pin to include the generated message finalizer shutdown crash fix.
@@ -30,5 +30,5 @@
 repositories:
   src/ros2cs/:
     type: git
-    url:     https://github.com/JianbinLiu-CFLab/ros2cs.git
+    url:     https://github.com/Brotarbeiter/ros2cs.git
     version: bd2df2067df79c259111040d599d5c84f19cb7e6

@@ -1,7 +1,7 @@
 <!--
 Modifications Copyright (c) 2026 Jianbin Liu.
 Modifications by Jianbin Liu:
-- Updated Windows guidance for the JianbinLiu-CFLab Jazzy maintenance line, short-path build policy, artifact evidence, and forked ros2cs troubleshooting links.
+- Updated Windows guidance for the Brotarbeiter Jazzy maintenance line, short-path build policy, artifact evidence, and forked ros2cs troubleshooting links.
 - Documented the supported ROS 2 Lyrical Windows runtime and artifact line.
 - Documented the ROS 2 Humble Windows standalone artifact line and its validation boundary.
 - Documented the Unity test host, the Plan30 Windows evidence, and Linux Player builds from the Windows Editor.
@@ -16,7 +16,7 @@ The Windows standalone packages cover ROS 2 Humble, Jazzy and Lyrical on Windows
 validation evidence and its scope are listed under
 [Current verification status](README.md#current-verification-status). Windows 11 should be verified
 separately before making release claims. Latest packaged Windows release:
-[`v1.1.0`](https://github.com/JianbinLiu-CFLab/ros2-for-unity/releases/tag/v1.1.0).
+[`v1.1.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.1.0).
 
 ## Current toolchain policy
 
@@ -36,16 +36,16 @@ Do not run `colcon build` directly against this repository's `src` directory whe
 
 ### Prerequisites
 
-It is necessary to complete the `ros2cs` Windows prerequisites for the same branch/fork used by this repository. For this maintenance line, `ros2cs.repos` points to the maintained `JianbinLiu-CFLab/ros2cs` commit hash recorded in that file. The `main` branch remains the active integration line, but public builds should use pinned inputs.
+It is necessary to complete the `ros2cs` Windows prerequisites for the same branch/fork used by this repository. For this maintenance line, `ros2cs.repos` points to the maintained `Brotarbeiter/ros2cs` commit hash recorded in that file. The `main` branch remains the active integration line, but public builds should use pinned inputs.
 
 ### Steps
 
-* Make sure [long paths on Windows are enabled](https://github.com/JianbinLiu-CFLab/ros2cs/blob/main/README-WINDOWS.md#important-notices)
+* Make sure [long paths on Windows are enabled](https://github.com/Brotarbeiter/ros2cs/blob/main/README-WINDOWS.md#important-notices)
 * Make sure you open a Visual Studio Developer PowerShell compatible with the installed ROS 2 Jazzy toolchain.
 * Prefer Ninja generator builds on Windows. Newer Visual Studio generator names may not be supported by the Jazzy-pinned CMake/colcon stack.
 * Clone this project.
   ```powershell
-  git clone git@github.com:JianbinLiu-CFLab/ros2-for-unity.git C:\dev\ros2-for-unity
+  git clone git@github.com:Brotarbeiter/ros2-for-unity.git C:\dev\ros2-for-unity
   ```
 * Source your ROS2 installation in the terminal before you proceed.
   ```
@@ -111,7 +111,7 @@ On Windows, ROS2 For Unity registers its runtime plugin directory (`Plugins/Wind
 ros2cs before `Ros2cs.Init`, in the Editor and in Players. ros2cs then loads each native library from a
 registered directory by its exact extended-length path, so the plugin directory may be longer than
 `MAX_PATH`. See the ros2cs
-[native library loading](https://github.com/JianbinLiu-CFLab/ros2cs/blob/main/README-WINDOWS.md#native-library-loading)
+[native library loading](https://github.com/Brotarbeiter/ros2cs/blob/main/README-WINDOWS.md#native-library-loading)
 section for the lookup order and the `NativeLibraryLoadError` diagnostics.
 
 A Unity Package Manager package that ships custom message typesupport registers its Windows plugin
@@ -192,7 +192,7 @@ pip uninstall numpy
 pip install numpy
 ```
 
-**If no solution of your problem is present in the section above, please make sure to check out this fork's `ros2cs` [Troubleshooting section](https://github.com/JianbinLiu-CFLab/ros2cs/blob/main/README-WINDOWS.md#troubleshooting). RobotecAI upstream documentation is useful historical reference, but this fork's Jazzy Windows toolchain may differ.**
+**If no solution of your problem is present in the section above, please make sure to check out this fork's `ros2cs` [Troubleshooting section](https://github.com/Brotarbeiter/ros2cs/blob/main/README-WINDOWS.md#troubleshooting). RobotecAI upstream documentation is useful historical reference, but this fork's Jazzy Windows toolchain may differ.**
 
 ## OS-Specific usage remarks
 

@@ -10,7 +10,7 @@ assignees: ''
 <!--
 Modifications Copyright (c) 2026 Jianbin Liu.
 Modifications by Jianbin Liu:
-- Updated environment examples for the JianbinLiu-CFLab Jazzy maintenance line.
+- Updated environment examples for the Brotarbeiter Jazzy maintenance line.
 -->
 
 **Describe the bug**

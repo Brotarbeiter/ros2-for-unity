@@ -2,7 +2,7 @@
 <!--
 Modifications Copyright (c) 2026 Jianbin Liu.
 Modifications by Jianbin Liu:
-- Documented the JianbinLiu-CFLab Jazzy maintenance line, validation evidence, release artifacts, and ros2cs fork pin boundary.
+- Documented the Brotarbeiter Jazzy maintenance line, validation evidence, release artifacts, and ros2cs fork pin boundary.
 - Documented the supported ROS 2 Lyrical Windows runtime and artifact line.
 - Documented the ROS 2 Humble Windows standalone artifact line and its validation boundary.
 - Replaced the verification status with the Plan30 Windows/Linux evidence and updated the ros2cs pin and platform matrix.
@@ -30,12 +30,12 @@ Advantages of this module include:
 
 ## Maintained integration line
 
-For the JianbinLiu-CFLab fork, `main` is the maintained integration line.
+For the Brotarbeiter fork, `main` is the maintained integration line.
 
 This fork consumes the maintained ros2cs fork through `ros2cs.repos`:
 
 ```text
-https://github.com/JianbinLiu-CFLab/ros2cs.git
+https://github.com/Brotarbeiter/ros2cs.git
 version: bd2df2067df79c259111040d599d5c84f19cb7e6
 ```
 
@@ -57,7 +57,7 @@ Windows 10 LTSC, `rmw_fastrtps_cpp`, Unity 6000.3.14f1:
 | Host Players: Mono 20 runs, IL2CPP 10 runs (same-process Init/Shutdown/Init, internal pub/sub, UTF-8 round-trip) | verified | verified | verified |
 | Release Player smoke with external `ros2 topic echo`, Mono and IL2CPP (built with Unity 6000.0.74f1) | verified | verified | verified |
 
-Native library loading (ros2cs [#48](https://github.com/JianbinLiu-CFLab/ros2cs/pull/48), R2FU [#48](https://github.com/JianbinLiu-CFLab/ros2-for-unity/pull/48)) was recorded in December 2026 on ZIPs built from R2FU `849dabb` with ros2cs `6dcfc1a`, Windows 10 LTSC, Unity 6000.3.14f1:
+Native library loading (ros2cs [#48](https://github.com/Brotarbeiter/ros2cs/pull/48), R2FU [#48](https://github.com/Brotarbeiter/ros2-for-unity/pull/48)) was recorded in December 2026 on ZIPs built from R2FU `849dabb` with ros2cs `6dcfc1a`, Windows 10 LTSC, Unity 6000.3.14f1:
 
 | Check | Humble | Jazzy | Lyrical |
 |---|---|---|---|
@@ -72,8 +72,8 @@ Linux:
 - Docker CI on Humble, Jazzy and Lyrical (`ros:<distro>-ros-base`): standalone build, `ros2cs` tests, managed DLL loadability, and a native closure check without the ROS underlay. See [docker/README.md](docker/README.md).
 - Local WSL2 (Ubuntu 24.04) Jazzy standalone ZIP and Linux Player status: see [README-UBUNTU.md](README-UBUNTU.md#current-verification-status).
 
-- Latest source release: [`v1.1.0`](https://github.com/JianbinLiu-CFLab/ros2-for-unity/releases/tag/v1.1.0).
-- Latest packaged Windows artifact: [`v1.1.0`](https://github.com/JianbinLiu-CFLab/ros2-for-unity/releases/tag/v1.1.0).
+- Latest source release: [`v1.1.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.1.0).
+- Latest packaged Windows artifact: [`v1.1.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.1.0).
 - Current `v1.1.0` artifacts: `Ros2ForUnity_humble_standalone_windows_x86_64.zip`, `Ros2ForUnity_jazzy_standalone_windows_x86_64.zip`, `Ros2ForUnity_lyrical_standalone_windows_x86_64.zip`, and the Jazzy Ubuntu ZIP built in WSL2 (`Ros2ForUnity_jazzy_standalone_ubuntu_wsl2_x86_64.zip`). The release publishes matching `.sha256.txt` and `.manifest.json` files next to each zip. Optional `.unitypackage` outputs are created by `create_unity_package.*` and include their own adjacent `.sha256.txt`; they are not covered by the zip manifests.
 
 Not yet claimed:
@@ -115,12 +115,12 @@ This asset can be prepared in two flavours:
 
 RobotecAI pre-built [releases](https://github.com/RobotecAI/ros2-for-unity/releases) remain useful historical artifacts for their original supported ROS 2 and Unity versions.
 
-For this fork's Humble/Jazzy/Lyrical Windows maintenance line, use the JianbinLiu-CFLab releases:
+For this fork's Humble/Jazzy/Lyrical Windows maintenance line, use the Brotarbeiter releases:
 
-- latest source release: [`v1.1.0`](https://github.com/JianbinLiu-CFLab/ros2-for-unity/releases/tag/v1.1.0)
-- latest packaged Windows artifact: [`v1.1.0`](https://github.com/JianbinLiu-CFLab/ros2-for-unity/releases/tag/v1.1.0)
+- latest source release: [`v1.1.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.1.0)
+- latest packaged Windows artifact: [`v1.1.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.1.0)
 - current Windows artifacts: `Ros2ForUnity_humble_standalone_windows_x86_64.zip`, `Ros2ForUnity_jazzy_standalone_windows_x86_64.zip`, and `Ros2ForUnity_lyrical_standalone_windows_x86_64.zip`
-- previous: [`v1.0.0`](https://github.com/JianbinLiu-CFLab/ros2-for-unity/releases/tag/v1.0.0)
+- previous: [`v1.0.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.0.0)
 
 ## Building
 

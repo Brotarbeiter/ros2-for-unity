@@ -10,7 +10,7 @@ assignees: ''
 <!--
 Modifications Copyright (c) 2026 Jianbin Liu.
 Modifications by Jianbin Liu:
-- Marked this template as part of the JianbinLiu-CFLab fork issue flow.
+- Marked this template as part of the Brotarbeiter fork issue flow.
 -->
 
 **Is your feature request related to a problem? Please describe.**
