@@ -31,10 +31,11 @@ native_kept=(
 )
 index=ament_index/resource_index
 
-mkdir -p "$plugins" "$fake_repo/src/Ros2ForUnity" "$install/lib/dotnet" \
+mkdir -p "$plugins" "$fake_repo/src/Ros2ForUnity" "$fake_repo/scripts" "$install/lib/dotnet" \
   "$install/standalone" "$install/resources" "$install/share/$package" \
   "$install/share/$index"/{packages,rosidl_interfaces,rmw_typesupport}
 cp "$repo_root/deploy_unity_plugins.sh" "$fake_repo/"
+cp "$repo_root/scripts/deploy_unity_plugins_helpers.sh" "$fake_repo/scripts/"
 touch "$fake_repo/src/Ros2ForUnity/metadata_ros2cs.xml"
 
 for file in "${managed_excluded[@]}" "${managed_kept[@]}"; do

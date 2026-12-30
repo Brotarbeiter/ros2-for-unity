@@ -1,13 +1,13 @@
 # Copyright (c) 2026 Jianbin Liu.
 #
-# Regression tests for Copy-FileAtomically in build.ps1 under both Windows PowerShell 5.1
+# Regression tests for Copy-FileAtomically in scripts/build_helpers.ps1 under both Windows PowerShell 5.1
 # and PowerShell 7, including replacing an existing destination file without a backup path.
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
-$buildScript = Join-Path $repoRoot 'build.ps1'
+$buildScript = Join-Path $repoRoot 'scripts\build_helpers.ps1'
 
 $tokens = $null
 $parseErrors = $null

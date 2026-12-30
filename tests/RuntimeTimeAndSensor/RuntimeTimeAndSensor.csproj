@@ -10,5 +10,6 @@
     <Compile Include="../../src/Ros2ForUnity/Scripts/Time/ROS2ScalableTimeSource.cs" Link="ROS2ScalableTimeSource.cs" />
     <Compile Include="../../src/Ros2ForUnity/Scripts/Time/ROS2Clock.cs" Link="ROS2Clock.cs" />
     <Compile Include="../../src/Ros2ForUnity/Scripts/Sensor.cs" Link="Sensor.cs" />
+    <Compile Include="../../src/Ros2ForUnity/Scripts/Sensor.PublisherCleanup.cs" Link="Sensor.PublisherCleanup.cs" />
   </ItemGroup>
 </Project>

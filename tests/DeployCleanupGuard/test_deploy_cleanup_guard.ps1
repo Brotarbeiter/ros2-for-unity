@@ -6,9 +6,14 @@
 $ErrorActionPreference = "Stop"
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("r2fu-cleanup-guard-" + [guid]::NewGuid())
+function Copy-DeployScript([string]$DestinationRepo) {
+    New-Item -ItemType Directory -Path (Join-Path $DestinationRepo "scripts") -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repoRoot "deploy_unity_plugins.ps1") -Destination $DestinationRepo
+    Copy-Item -LiteralPath (Join-Path $repoRoot "scripts\deploy_unity_plugins_helpers.ps1") -Destination (Join-Path $DestinationRepo "scripts")
+}
+
 $fakeRepo = Join-Path $work "repo"
-New-Item -ItemType Directory -Path $fakeRepo -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $repoRoot "deploy_unity_plugins.ps1") -Destination $fakeRepo
+Copy-DeployScript $fakeRepo
 $deploy = Join-Path $fakeRepo "deploy_unity_plugins.ps1"
 $shell = (Get-Process -Id $PID).Path
 $script:failures = 0
@@ -136,16 +141,14 @@ try {
         (Join-Path $work "h\Assets\Ros2ForUnity\Plugins")
 
     $redirectedRepo = Join-Path $work "redirected-repo"
-    New-Item -ItemType Directory -Path $redirectedRepo | Out-Null
-    Copy-Item -LiteralPath (Join-Path $repoRoot "deploy_unity_plugins.ps1") -Destination $redirectedRepo
+    Copy-DeployScript $redirectedRepo
     Assert-RefusedThroughJunction "first build staging asset is a junction" `
         (Join-Path $redirectedRepo "install\asset\Ros2ForUnity") (Join-Path $work "outside-i\Ros2ForUnity") `
         (Join-Path $redirectedRepo "install\asset\Ros2ForUnity\Plugins") (Join-Path $redirectedRepo "deploy_unity_plugins.ps1")
 
     # An alias of the asset root would put the shared StreamingAssets target next to the alias, not the real asset.
     $aliasRepo = Join-Path $work "alias-repo"
-    New-Item -ItemType Directory -Path $aliasRepo | Out-Null
-    Copy-Item -LiteralPath (Join-Path $repoRoot "deploy_unity_plugins.ps1") -Destination $aliasRepo
+    Copy-DeployScript $aliasRepo
     Assert-RefusedThroughJunction "asset root is an alias of the staging asset" `
         (Join-Path $work "j\Ros2ForUnity") (Join-Path $aliasRepo "install\asset\Ros2ForUnity") `
         (Join-Path $work "j\Ros2ForUnity\Plugins") (Join-Path $aliasRepo "deploy_unity_plugins.ps1")
