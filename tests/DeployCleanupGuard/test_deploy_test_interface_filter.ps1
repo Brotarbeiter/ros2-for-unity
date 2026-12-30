@@ -59,8 +59,9 @@ New-Item -ItemType Directory -Path $work | Out-Null
 $previousRosRoot = $env:ROS2_ROOT
 $previousPath = $env:PATH
 try {
-    New-Item -ItemType Directory -Path $plugins -Force | Out-Null
+    New-Item -ItemType Directory -Path $plugins, (Join-Path $fakeRepo "scripts") -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $repoRoot "deploy_unity_plugins.ps1") -Destination $fakeRepo
+    Copy-Item -LiteralPath (Join-Path $repoRoot "scripts\deploy_unity_plugins_helpers.ps1") -Destination (Join-Path $fakeRepo "scripts")
     New-FixtureFile "$fakeRepo\src\Ros2ForUnity\metadata_ros2cs.xml"
     foreach ($name in $managedExcluded + $managedKept) { New-FixtureFile "$install\lib\dotnet\$name" }
     foreach ($name in $nativeExcluded + $nativeKept) { New-FixtureFile "$install\bin\$name" }

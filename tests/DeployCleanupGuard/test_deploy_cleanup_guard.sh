@@ -8,9 +8,14 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+copy_deploy_script() {
+  mkdir -p "$1/scripts"
+  cp "$repo_root/deploy_unity_plugins.sh" "$1/"
+  cp "$repo_root/scripts/deploy_unity_plugins_helpers.sh" "$1/scripts/"
+}
+
 fake_repo="$work/repo"
-mkdir -p "$fake_repo"
-cp "$repo_root/deploy_unity_plugins.sh" "$fake_repo/"
+copy_deploy_script "$fake_repo"
 failures=0
 
 seed() {
@@ -123,14 +128,12 @@ touch_metadata "$work/h/Assets/Ros2ForUnity"
 expect_refused_through_link "shared StreamingAssets parent is a symbolic link"   "$work/h/Assets/StreamingAssets" "$work/outside-h" "$work/h/Assets/Ros2ForUnity/Plugins"
 
 redirected_repo="$work/redirected-repo"
-mkdir -p "$redirected_repo"
-cp "$repo_root/deploy_unity_plugins.sh" "$redirected_repo/"
+copy_deploy_script "$redirected_repo"
 expect_refused_through_link "first build staging asset is a symbolic link"   "$redirected_repo/install/asset/Ros2ForUnity" "$work/outside-i/Ros2ForUnity"   "$redirected_repo/install/asset/Ros2ForUnity/Plugins" "$redirected_repo"
 
 # An alias of the asset root would put the shared StreamingAssets target next to the alias, not the real asset.
 alias_repo="$work/alias-repo"
-mkdir -p "$alias_repo"
-cp "$repo_root/deploy_unity_plugins.sh" "$alias_repo/"
+copy_deploy_script "$alias_repo"
 expect_refused_through_link "asset root is an alias of the staging asset"   "$work/j/Ros2ForUnity" "$alias_repo/install/asset/Ros2ForUnity" "$work/j/Ros2ForUnity/Plugins" "$alias_repo"
 
 touch_metadata "$work/k-real/Assets/Ros2ForUnity"
@@ -140,7 +143,7 @@ expect_refused_through_link "asset root is an alias of an asset with metadata"  
 # path names the real staging asset for cd but an external asset without metadata for rm.
 dotdot_repo="$work/dotdot-repo"
 mkdir -p "$dotdot_repo/install/asset/Ros2ForUnity"
-cp "$repo_root/deploy_unity_plugins.sh" "$dotdot_repo/"
+copy_deploy_script "$dotdot_repo"
 expect_refused_through_link "staging path through a link and .. names an external asset"   "$dotdot_repo/lnk" "$work/dotdot-external/sub" "$dotdot_repo/lnk/../install/asset/Ros2ForUnity/Plugins" "$dotdot_repo"
 
 if [[ "$failures" -ne 0 ]]; then
