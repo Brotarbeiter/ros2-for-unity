@@ -26,9 +26,10 @@
 # - Pinned the ros2cs Windows typesupport exact-load and VC++ runtime branch (candidate pin until its PR merges).
 # - Updated the pin to the ros2cs v1.0.0-rc.2 release tag target (exact long-path loader, PR #48).
 # - Updated the pin to the merged ros2cs PR #51 interop, logging, and native loading hardening.
+# - Updated the pin to ros2cs main (f4e231dc), including Windows exact PATH search, entity cleanup hardening, modular layout, and the rosidl_generator_cs parallel build race fix.
 #
 repositories:
   src/ros2cs/:
     type: git
     url:     https://github.com/Brotarbeiter/ros2cs.git
-    version: bd2df2067df79c259111040d599d5c84f19cb7e6
+    version: f4e231dc4553c73f02c8ef8c53bf73df5e455cf2
