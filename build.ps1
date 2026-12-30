@@ -335,6 +335,28 @@ function Write-LatestColconLogTail {
     }
 }
 
+function Copy-FileAtomically {
+    param(
+        [Parameter(Mandatory=$true)][string]$Source,
+        [Parameter(Mandatory=$true)][string]$Destination
+    )
+
+    $tempPath = "$Destination.tmp.$PID"
+    try {
+        [System.IO.File]::Copy($Source, $tempPath, $true)
+        if (Test-Path -LiteralPath $Destination -PathType Leaf) {
+            # Windows PowerShell 5.1 converts $null to "" for .NET string parameters; use [NullString]::Value.
+            [System.IO.File]::Replace($tempPath, $Destination, [NullString]::Value)
+        } else {
+            [System.IO.File]::Move($tempPath, $Destination)
+        }
+    } finally {
+        if (Test-Path -LiteralPath $tempPath -PathType Leaf) {
+            Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 try {
     if(-Not (Test-Path -LiteralPath "$scriptPath\src\ros2cs")) {
         throw "Pull repositories with 'pull_repositories.ps1' first."
@@ -545,11 +567,14 @@ try {
             throw "metadata_generator.py failed with exit code $LASTEXITCODE"
         }
         $metadataSource = Join-Path -Path $scriptPath -ChildPath "src\Ros2ForUnity\metadata_ros2cs.xml"
-        $metadataWindowsDestination = Join-Path -Path $scriptPath -ChildPath "install\asset\Ros2ForUnity\Plugins\Windows\x86_64"
-        $metadataPluginDestination = Join-Path -Path $scriptPath -ChildPath "install\asset\Ros2ForUnity\Plugins"
-        # Keep one metadata copy beside platform native DLLs and one at Plugins root for platform-agnostic readers.
-        Copy-Item -LiteralPath $metadataSource -Destination $metadataWindowsDestination -Force
-        Copy-Item -LiteralPath $metadataSource -Destination $metadataPluginDestination -Force
+        $metadataTargets = @(
+            (Join-Path -Path $scriptPath -ChildPath "install\asset\Ros2ForUnity\Plugins\Windows\x86_64\metadata_ros2cs.xml"),
+            (Join-Path -Path $scriptPath -ChildPath "install\asset\Ros2ForUnity\Plugins\metadata_ros2cs.xml")
+        )
+        # Keep one metadata copy beside platform native DLLs and one at Plugins root, replacing atomically.
+        foreach ($metadataTarget in $metadataTargets) {
+            Copy-FileAtomically -Source $metadataSource -Destination $metadataTarget
+        }
     }
 }
 finally {

@@ -231,7 +231,9 @@ if run_timed "ros2cs build" "$ROS2CS_PATH/build.sh" "${ROS2CS_OPTIONS[@]}"; then
       "$SCRIPTPATH/install/asset/Ros2ForUnity/Plugins/Linux/x86_64/metadata_ros2cs.xml" \
       "$SCRIPTPATH/install/asset/Ros2ForUnity/Plugins/metadata_ros2cs.xml"; do
       # Keep metadata beside platform native libraries and at Plugins root for platform-agnostic readers.
-      cp "$SCRIPTPATH/src/Ros2ForUnity/metadata_ros2cs.xml" "$metadata_target"
+      metadata_tmp="${metadata_target}.tmp.$$"
+      cp "$SCRIPTPATH/src/Ros2ForUnity/metadata_ros2cs.xml" "$metadata_tmp"
+      mv -f "$metadata_tmp" "$metadata_target"
     done
     record_timing "metadata copy" "$(elapsed_ms "$metadata_start_ns")"
 else

@@ -29,7 +29,8 @@ Push-Location $scriptPath
 try {
     Write-Host "========================================="
     Write-Host "* Pulling ros2cs repository:"
-    vcs import --shallow --input $ros2cs_repos
+    # Omit --shallow because ros2cs.repos pins an exact commit SHA that may not be branch HEAD.
+    vcs import --input $ros2cs_repos
     if ($LASTEXITCODE -ne 0) { throw "vcs import ros2cs.repos failed with exit code $LASTEXITCODE" }
 
     Write-Host ""
