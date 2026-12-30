@@ -68,9 +68,21 @@ jobs:
         shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\DeployCleanupGuard\test_deploy_cleanup_guard.ps1
 
-      - name: Test Unity package temporary project
+      - name: Test Unity package temporary project (Windows PowerShell 5.1)
         shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\CreateUnityPackage\test_create_unity_package_tmp.ps1
+
+      - name: Test Unity package temporary project (PowerShell 7)
+        shell: pwsh
+        run: pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\tests\CreateUnityPackage\test_create_unity_package_tmp.ps1
+
+      - name: Test build atomic metadata copy (Windows PowerShell 5.1)
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\BuildMetadata\test_atomic_metadata_copy.ps1
+
+      - name: Test build atomic metadata copy (PowerShell 7)
+        shell: pwsh
+        run: pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\tests\BuildMetadata\test_atomic_metadata_copy.ps1
 
       - name: Test Unity host PowerShell selection
         shell: pwsh

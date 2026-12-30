@@ -16,6 +16,7 @@ $fakeUnity = Join-Path $work "editors\$unityVersion\Editor\Unity.cmd"
 $unityLog = Join-Path $work 'unity.log'
 $packageLog = Join-Path $work 'package.log'
 $packageFile = 'Ros2ForUnity_jazzy_windows_x86_64.unitypackage'
+$shellExe = (Get-Process -Id $PID).Path
 $failures = 0
 
 function Report-Case {
@@ -55,11 +56,6 @@ function Invoke-PackageScript {
         $env:TMP = $TmpRoot
         $env:FAKE_UNITY_LOG = $unityLog
         $env:FAKE_UNITY_SCENARIO = $Scenario
-
-        $shellExe = (Get-Command powershell.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-        if ([string]::IsNullOrEmpty($shellExe)) {
-            $shellExe = (Get-Command pwsh.exe -CommandType Application | Select-Object -First 1).Source
-        }
 
         $prevEap = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
@@ -123,6 +119,12 @@ function Test-PackageChecksum {
 }
 
 try {
+    $childMajor = (& $shellExe -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.Major').Trim()
+    if ($childMajor -ne $PSVersionTable.PSVersion.Major.ToString()) {
+        throw "Child PowerShell engine mismatch: parent=$($PSVersionTable.PSVersion.Major) child=$childMajor ($shellExe)"
+    }
+    Write-Host "Testing create_unity_package.ps1 with PowerShell $($PSVersionTable.PSVersion) ($shellExe)"
+
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $fakeUnity) | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $work 'asset\Ros2ForUnity\Plugins') | Out-Null
     Set-Content -LiteralPath (Join-Path $work 'asset\Ros2ForUnity\Plugins\plugin.txt') -Value 'stub' -Encoding ASCII
@@ -276,5 +278,5 @@ if ($failures -ne 0) {
     Write-Error "$failures create_unity_package temporary project test(s) failed"
     exit 1
 }
-Write-Host 'All create_unity_package temporary project tests passed'
+Write-Host "All create_unity_package temporary project tests passed (PowerShell $($PSVersionTable.PSVersion))"
 exit 0

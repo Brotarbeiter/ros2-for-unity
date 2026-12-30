@@ -335,6 +335,28 @@ function Write-LatestColconLogTail {
     }
 }
 
+function Copy-FileAtomically {
+    param(
+        [Parameter(Mandatory=$true)][string]$Source,
+        [Parameter(Mandatory=$true)][string]$Destination
+    )
+
+    $tempPath = "$Destination.tmp.$PID"
+    try {
+        [System.IO.File]::Copy($Source, $tempPath, $true)
+        if (Test-Path -LiteralPath $Destination -PathType Leaf) {
+            # Windows PowerShell 5.1 converts $null to "" for .NET string parameters; use [NullString]::Value.
+            [System.IO.File]::Replace($tempPath, $Destination, [NullString]::Value)
+        } else {
+            [System.IO.File]::Move($tempPath, $Destination)
+        }
+    } finally {
+        if (Test-Path -LiteralPath $tempPath -PathType Leaf) {
+            Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 try {
     if(-Not (Test-Path -LiteralPath "$scriptPath\src\ros2cs")) {
         throw "Pull repositories with 'pull_repositories.ps1' first."
@@ -551,19 +573,7 @@ try {
         )
         # Keep one metadata copy beside platform native DLLs and one at Plugins root, replacing atomically.
         foreach ($metadataTarget in $metadataTargets) {
-            $metadataTmp = "$metadataTarget.tmp.$PID"
-            try {
-                [System.IO.File]::Copy($metadataSource, $metadataTmp, $true)
-                if (Test-Path -LiteralPath $metadataTarget -PathType Leaf) {
-                    [System.IO.File]::Replace($metadataTmp, $metadataTarget, $null)
-                } else {
-                    [System.IO.File]::Move($metadataTmp, $metadataTarget)
-                }
-            } finally {
-                if (Test-Path -LiteralPath $metadataTmp -PathType Leaf) {
-                    Remove-Item -LiteralPath $metadataTmp -Force -ErrorAction SilentlyContinue
-                }
-            }
+            Copy-FileAtomically -Source $metadataSource -Destination $metadataTarget
         }
     }
 }
