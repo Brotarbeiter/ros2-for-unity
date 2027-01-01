@@ -106,8 +106,9 @@ for required_managed in ros2cs_common.dll ros2cs_core.dll; do
   fi
 done
 # Standalone/resource outputs are optional; non-standalone builds must still deploy the core plugins.
+# libdl belongs to the system C library (glibc) and must not be redistributed; ros2cs up to 1.3.0 can place it in standalone/.
 if [ -d "$installRoot/standalone" ]; then
-  run_timed "standalone native deploy" copy_find_batch "$installRoot/standalone" "${nativePluginDir}/" "${native_files[@]}"
+  run_timed "standalone native deploy" copy_find_batch "$installRoot/standalone" "${nativePluginDir}/" "${native_files[@]}" -not -name "libdl-*.so"
 fi
 run_timed "native lib deploy" copy_find_batch "$installRoot/lib/" "${nativePluginDir}/" "${native_files[@]}" -not -name "*_python.so"
 if [ -d "$installRoot/resources" ]; then

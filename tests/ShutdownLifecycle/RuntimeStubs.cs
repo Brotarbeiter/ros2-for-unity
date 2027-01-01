@@ -206,7 +206,8 @@ namespace UnityEngine
     {
         private static string dataPathValue;
         internal static Func<string> OnGetDataPath;
-        internal static RuntimePlatform platform => RuntimePlatform.LinuxEditor;
+        internal static RuntimePlatform platform { get; set; } =
+            OperatingSystem.IsWindows() ? RuntimePlatform.WindowsEditor : RuntimePlatform.LinuxEditor;
         internal static bool isEditor => true;
         internal static string dataPath
         {
@@ -243,5 +244,41 @@ namespace UnityEditor
     internal static class AssemblyReloadEvents
     {
         internal static event Action beforeAssemblyReload { add { } remove { } }
+    }
+
+    internal enum BuildTarget { StandaloneWindows64, StandaloneLinux64, StandaloneOSX }
+
+    internal static class FileUtil
+    {
+        internal static void CopyFileOrDirectory(string source, string dest) =>
+            System.IO.File.Copy(source, dest, true);
+    }
+
+    namespace Build
+    {
+        internal sealed class BuildFailedException : Exception
+        {
+            internal BuildFailedException(string message) : base(message) { }
+        }
+
+        internal interface IPostprocessBuildWithReport
+        {
+            int callbackOrder { get; }
+            void OnPostprocessBuild(Reporting.BuildReport report);
+        }
+
+        namespace Reporting
+        {
+            internal struct BuildSummary
+            {
+                internal BuildTarget platform { get; set; }
+                internal string outputPath { get; set; }
+            }
+
+            internal sealed class BuildReport
+            {
+                internal BuildSummary summary { get; set; }
+            }
+        }
     }
 }

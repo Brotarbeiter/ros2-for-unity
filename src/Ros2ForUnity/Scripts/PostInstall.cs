@@ -9,6 +9,9 @@
 //   builds (Linux Player from a Windows Editor) copy the target's files, and
 //   fails the build when a source file is missing or the target is not
 //   StandaloneWindows64 or StandaloneLinux64.
+// - Copies Plugins/<OS>/x86_64/share (excluding .meta files) and optional
+//   runtime-manifest.json into the Player output only when
+//   StreamingAssets/Ros2ForUnity/share is absent.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -77,6 +80,51 @@ internal class PostInstall : IPostprocessBuildWithReport
         FileUtil.CopyFileOrDirectory(source, destination);
     }
 
+    private static void CopyDirectoryExcludingMeta(string sourceDir, string destinationDir)
+    {
+        Directory.CreateDirectory(destinationDir);
+        foreach (string file in Directory.GetFiles(sourceDir))
+        {
+            if (file.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            File.Copy(file, Path.Combine(destinationDir, Path.GetFileName(file)), true);
+        }
+        foreach (string subDir in Directory.GetDirectories(sourceDir))
+        {
+            CopyDirectoryExcludingMeta(subDir, Path.Combine(destinationDir, Path.GetFileName(subDir)));
+        }
+    }
+
+    internal static bool CopyShareFallbackIfNeeded(string sourcePluginDir, string dataDir, string targetNativeDir)
+    {
+        string streamingAssetsShare = Path.Combine(dataDir, "StreamingAssets", "Ros2ForUnity", "share");
+        if (Directory.Exists(streamingAssetsShare))
+        {
+            return false;
+        }
+
+        bool copiedAny = false;
+        string sourceShare = Path.Combine(sourcePluginDir, "share");
+        if (Directory.Exists(sourceShare))
+        {
+            CopyDirectoryExcludingMeta(sourceShare, Path.Combine(targetNativeDir, "share"));
+            copiedAny = true;
+        }
+
+        string sourceManifest = Path.Combine(sourcePluginDir, "runtime-manifest.json");
+        string targetManifest = Path.Combine(targetNativeDir, "runtime-manifest.json");
+        if (File.Exists(sourceManifest) && !File.Exists(targetManifest))
+        {
+            Directory.CreateDirectory(targetNativeDir);
+            File.Copy(sourceManifest, targetManifest, false);
+            copiedAny = true;
+        }
+
+        return copiedAny;
+    }
+
     /// <summary>
     /// Copies ROS 2 metadata XML and versioned native libraries to the Player output.
     /// Unity's asset pipeline does not copy these runtime support files automatically.
@@ -129,11 +177,13 @@ internal class PostInstall : IPostprocessBuildWithReport
                 CopyFileReplacing(
                     libPath, pluginsDir + "/" + Path.GetFileName(libPath));
             }
+            CopyShareFallbackIfNeeded(targetPluginPath, dataDir, pluginsDir);
         } else {
             var windowsPluginsDir = pluginsDir + "/x86_64";
             Directory.CreateDirectory(windowsPluginsDir);
             CopyFileReplacing(
                 r2csMeta, windowsPluginsDir + "/" + r2csMetadataName);
+            CopyShareFallbackIfNeeded(targetPluginPath, dataDir, windowsPluginsDir);
         }
     }
 

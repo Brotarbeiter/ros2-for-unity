@@ -3,7 +3,7 @@
 //
 // Modifications by Jianbin Liu:
 // - Added Jazzy/Lyrical distro support and Lyrical ROS2CS_SPIN_FALLBACK setup.
-// - Added Unicode Windows CRT environment writes for standalone native getenv callers.
+// - Added Unicode Windows CRT and Linux libc environment writes for standalone native getenv callers.
 // - Added reference-counted init/shutdown, editor shutdown hooks, and standalone runtime path probing.
 // - Sealed custom native plugin registration before ros2cs initialization.
 // - Registered the Windows runtime plugin directory with ros2cs before initialization.
@@ -88,6 +88,13 @@ internal partial class ROS2ForUnity : IDisposable
     [DllImport("ucrtbase.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int _wputenv_s(string name, string value);
 
+    // Linux native ROS 2 libraries read getenv() through glibc, so mirror managed env writes there too.
+    [DllImport("libc.so.6", EntryPoint = "setenv", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi, SetLastError = true)]
+    private static extern int LinuxSetEnv(string name, string value, int overwrite);
+
+    [DllImport("libc.so.6", EntryPoint = "unsetenv", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi, SetLastError = true)]
+    private static extern int LinuxUnsetEnv(string name);
+
 #if UNITY_EDITOR
     // Unity editor domain reloads can construct this class repeatedly; avoid duplicate global handlers.
     private static bool editorHandlersRegistered = false;
@@ -154,7 +161,7 @@ internal partial class ROS2ForUnity : IDisposable
         return Environment.GetEnvironmentVariable(GetEnvPathVariableName());
     }
 
-    private static void SetProcessEnvironmentVariable(string name, string value)
+    internal static void SetProcessEnvironmentVariable(string name, string value)
     {
         Environment.SetEnvironmentVariable(name, value);
         if (GetOS() == Platform.Windows)
@@ -166,6 +173,16 @@ internal partial class ROS2ForUnity : IDisposable
             {
                 throw new InvalidOperationException(
                     "Failed to set Windows CRT environment variable '" + name + "' (ucrtbase _wputenv_s returned " + result + ")");
+            }
+        }
+        else if (GetOS() == Platform.Linux)
+        {
+            int result = value == null ? LinuxUnsetEnv(name) : LinuxSetEnv(name, value, 1);
+            if (result != 0)
+            {
+                int errno = Marshal.GetLastWin32Error();
+                throw new InvalidOperationException(
+                    "Failed to set Linux libc environment variable '" + name + "' (errno=" + errno + ")");
             }
         }
     }
