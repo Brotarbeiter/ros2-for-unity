@@ -194,6 +194,16 @@ try {
                 Assert-RequiredFile (Join-Path -Path $windowsPluginDir -ChildPath "zenohc.dll")
                 Assert-RequiredFile (Join-Path -Path $streamingAssetsShareDestination -ChildPath "ament_index\resource_index\rmw_typesupport\rmw_zenoh_cpp")
             }
+            $cycloneDll = Join-Path -Path $windowsPluginDir -ChildPath "rmw_cyclonedds_cpp.dll"
+            $cycloneIndex = Join-Path -Path $shareDestination -ChildPath "ament_index\resource_index\rmw_typesupport\rmw_cyclonedds_cpp"
+            if ((Test-Path -LiteralPath $cycloneDll) -or (Test-Path -LiteralPath $cycloneIndex)) {
+                Assert-RequiredFile (Join-Path -Path $windowsPluginDir -ChildPath "ddsc.dll")
+                Assert-RequiredFile $cycloneDll
+                Assert-RequiredFile (Join-Path -Path $shareDestination -ChildPath "ament_index\resource_index\packages\rmw_cyclonedds_cpp")
+                Assert-RequiredFile $cycloneIndex
+                Assert-RequiredFile (Join-Path -Path $streamingAssetsShareDestination -ChildPath "ament_index\resource_index\packages\rmw_cyclonedds_cpp")
+                Assert-RequiredFile (Join-Path -Path $streamingAssetsShareDestination -ChildPath "ament_index\resource_index\rmw_typesupport\rmw_cyclonedds_cpp")
+            }
             $yamlDll = Join-Path -Path $windowsPluginDir -ChildPath "yaml.dll"
             $yamlCppDll = Join-Path -Path $windowsPluginDir -ChildPath "yaml-cpp.dll"
             if (-not ((Test-Path -LiteralPath $yamlDll) -or (Test-Path -LiteralPath $yamlCppDll))) {

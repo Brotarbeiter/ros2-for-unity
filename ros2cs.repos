@@ -28,9 +28,10 @@
 # - Updated the pin to the merged ros2cs PR #51 interop, logging, and native loading hardening.
 # - Updated the pin to ros2cs main (f4e231dc), including Windows exact PATH search, entity cleanup hardening, modular layout, and the rosidl_generator_cs parallel build race fix.
 # - Updated the pin to ros2cs v1.2.0 (f8c767a3), ordering ros2cs_core after workspace message packages collected by STANDALONE_BUILD=ON.
+# - Updated the pin to ros2cs main (12320a39), adding compile-time ABI layout checks for ros2cs_native (PR #64).
 #
 repositories:
   src/ros2cs/:
     type: git
     url:     https://github.com/Brotarbeiter/ros2cs.git
-    version: f8c767a3bbd0239e5dc17d72c8d451f5acd5fbf7
+    version: 12320a39d3aaeb273fd6c7f88fda1e6051c3a1c6
