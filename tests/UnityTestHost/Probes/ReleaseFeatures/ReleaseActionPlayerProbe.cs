@@ -73,6 +73,17 @@ public sealed class ReleaseActionPlayerProbe : MonoBehaviour
         }
     }
 
+    private static void AssertStringSequenceEqual(string[] actual, string[] expected, string label)
+    {
+        if (actual == null || actual.Length != expected.Length)
+            throw new Exception(label + " length mismatch");
+        for (int i = 0; i < expected.Length; i++)
+        {
+            if (!string.Equals(actual[i], expected[i], StringComparison.Ordinal))
+                throw new Exception(label + " element[" + i + "] mismatch: '" + actual[i] + "' != '" + expected[i] + "'");
+        }
+    }
+
     private static void AssertFeedbacks(List<int[]> actual, int[][] expected, string label)
     {
         if (actual.Count != expected.Length)
@@ -239,10 +250,9 @@ public sealed class ReleaseActionPlayerProbe : MonoBehaviour
                 ws.Bounded_sequence_of_wstrings = new[] { "stale" };
                 ws.Unbounded_sequence_of_wstrings = new[] { "stale", "extra" };
                 ws.ReadNativeMessage();
-                if (ws.Array_of_wstrings[0] != fixedVals[0] || ws.Array_of_wstrings[2] != fixedVals[2]
-                    || ws.Bounded_sequence_of_wstrings.Length != step.Length
-                    || ws.Unbounded_sequence_of_wstrings.Length != step.Length)
-                    throw new Exception("wstrings reuse mismatch");
+                AssertStringSequenceEqual(ws.Array_of_wstrings, fixedVals, "array_of_wstrings");
+                AssertStringSequenceEqual(ws.Bounded_sequence_of_wstrings, step, "bounded_sequence_of_wstrings");
+                AssertStringSequenceEqual(ws.Unbounded_sequence_of_wstrings, step, "unbounded_sequence_of_wstrings");
             }
         }
         UnityEngine.Debug.Log("RV_ARRAY_WSTRING_PASS");
