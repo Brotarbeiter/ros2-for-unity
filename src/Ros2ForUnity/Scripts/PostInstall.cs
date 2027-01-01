@@ -81,13 +81,100 @@ internal class PostInstall : IPostprocessBuildWithReport
     }
 
     private const string FallbackReceiptFileName = ".ros2forunity-fallback-files.txt";
+    private static readonly StringComparison PathComparison =
+        Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    private static readonly StringComparer PathComparer =
+        Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private static bool IsSafeChildPath(string rootDir, string candidatePath)
     {
         string normalizedRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
         string normalizedCandidate = Path.GetFullPath(candidatePath);
-        return normalizedCandidate.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
+        return normalizedCandidate.StartsWith(normalizedRoot, PathComparison);
+    }
+
+    private static bool IsAllowedFallbackRelativePath(string rel)
+    {
+        if (String.IsNullOrEmpty(rel) || Path.IsPathRooted(rel) || rel[0] == '/' || rel[0] == '\\')
+        {
+            return false;
+        }
+        string[] parts = rel.Split(new[] { '/', '\\' }, StringSplitOptions.None);
+        foreach (string part in parts)
+        {
+            if (String.IsNullOrEmpty(part) || part == "." || part == "..")
+            {
+                return false;
+            }
+        }
+        if (parts.Length == 1)
+        {
+            return String.Equals(parts[0], "runtime-manifest.json", PathComparison);
+        }
+        return String.Equals(parts[0], "share", PathComparison);
+    }
+
+    private static bool HasReparsePointInPath(string rootDir, string fullCandidatePath)
+    {
+        string normalizedRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string current = Path.GetFullPath(fullCandidatePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        while (!String.IsNullOrEmpty(current))
+        {
+            try
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return true;
+                }
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            if (String.Equals(current, normalizedRoot, PathComparison))
+            {
+                break;
+            }
+            current = Path.GetDirectoryName(current);
+        }
+        return false;
+    }
+
+    private static bool HasUsableShareForDeployedRmws(string shareDir, string sourcePluginDir)
+    {
+        var requiredRmws = new HashSet<string>(StringComparer.Ordinal) { "rmw_fastrtps_cpp" };
+        if (Directory.Exists(sourcePluginDir))
+        {
+            if (File.Exists(Path.Combine(sourcePluginDir, "rmw_cyclonedds_cpp.dll"))
+                || File.Exists(Path.Combine(sourcePluginDir, "librmw_cyclonedds_cpp.so")))
+            {
+                requiredRmws.Add("rmw_cyclonedds_cpp");
+            }
+            if (File.Exists(Path.Combine(sourcePluginDir, "rmw_zenoh_cpp.dll"))
+                || File.Exists(Path.Combine(sourcePluginDir, "librmw_zenoh_cpp.so")))
+            {
+                requiredRmws.Add("rmw_zenoh_cpp");
+            }
+            string sourceTsDir = Path.Combine(sourcePluginDir, "share", "ament_index", "resource_index", "rmw_typesupport");
+            if (Directory.Exists(sourceTsDir))
+            {
+                foreach (string entry in Directory.GetFiles(sourceTsDir))
+                {
+                    string name = Path.GetFileName(entry);
+                    if (name.StartsWith("rmw_", StringComparison.Ordinal) && !name.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
+                    {
+                        requiredRmws.Add(name);
+                    }
+                }
+            }
+        }
+        foreach (string rmw in requiredRmws)
+        {
+            if (!ROS2ForUnity.HasUsableShareSentinel(shareDir, rmw))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void CopyDirectoryExcludingMeta(string sourceDir, string destinationDir, string targetNativeDir, HashSet<string> writtenFiles)
@@ -102,9 +189,13 @@ internal class PostInstall : IPostprocessBuildWithReport
                 continue;
             }
             string destFile = Path.Combine(destinationDir, Path.GetFileName(file));
+            if (HasReparsePointInPath(targetNativeDir, destFile))
+            {
+                throw new BuildFailedException("Refusing to write fallback share file through symbolic link or junction: " + destFile);
+            }
             File.Copy(file, destFile, true);
             string fullDest = Path.GetFullPath(destFile);
-            if (fullDest.StartsWith(baseRoot, StringComparison.OrdinalIgnoreCase))
+            if (fullDest.StartsWith(baseRoot, PathComparison))
             {
                 writtenFiles.Add(fullDest.Substring(baseRoot.Length));
             }
@@ -125,12 +216,12 @@ internal class PostInstall : IPostprocessBuildWithReport
         foreach (string rawLine in File.ReadAllLines(receiptPath))
         {
             string rel = rawLine.Trim();
-            if (String.IsNullOrEmpty(rel) || writtenFiles.Contains(rel))
+            if (!IsAllowedFallbackRelativePath(rel) || writtenFiles.Contains(rel))
             {
                 continue;
             }
             string stalePath = Path.Combine(targetNativeDir, rel);
-            if (!IsSafeChildPath(targetNativeDir, stalePath))
+            if (!IsSafeChildPath(targetNativeDir, stalePath) || HasReparsePointInPath(targetNativeDir, stalePath))
             {
                 continue;
             }
@@ -138,10 +229,11 @@ internal class PostInstall : IPostprocessBuildWithReport
             {
                 File.Delete(stalePath);
             }
-            // Prune only now-empty directories strictly inside targetNativeDir/share.
+            // Prune only now-empty directories strictly inside targetNativeDir/share without crossing links.
             string dir = Path.GetDirectoryName(stalePath);
             while (!String.IsNullOrEmpty(dir)
                 && IsSafeChildPath(shareRoot, dir)
+                && !HasReparsePointInPath(shareRoot, dir)
                 && Directory.Exists(dir)
                 && !Directory.EnumerateFileSystemEntries(dir).Any())
             {
@@ -154,7 +246,8 @@ internal class PostInstall : IPostprocessBuildWithReport
     internal static bool CopyShareFallbackIfNeeded(string sourcePluginDir, string dataDir, string targetNativeDir)
     {
         string streamingAssetsShare = Path.Combine(dataDir, "StreamingAssets", "Ros2ForUnity", "share");
-        if (ROS2ForUnity.HasUsableShareSentinel(streamingAssetsShare))
+        // Validate against every RMW bundled in sourcePluginDir rather than the Editor's RMW_IMPLEMENTATION.
+        if (HasUsableShareForDeployedRmws(streamingAssetsShare, sourcePluginDir))
         {
             return false;
         }
@@ -166,7 +259,7 @@ internal class PostInstall : IPostprocessBuildWithReport
         }
 
         string receiptPath = Path.Combine(targetNativeDir, FallbackReceiptFileName);
-        var writtenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var writtenFiles = new HashSet<string>(PathComparer);
         bool copiedAny = false;
         string sourceShare = Path.Combine(sourcePluginDir, "share");
         if (Directory.Exists(sourceShare))
@@ -180,6 +273,10 @@ internal class PostInstall : IPostprocessBuildWithReport
         if (File.Exists(sourceManifest))
         {
             Directory.CreateDirectory(targetNativeDir);
+            if (HasReparsePointInPath(targetNativeDir, targetManifest))
+            {
+                throw new BuildFailedException("Refusing to write runtime manifest through symbolic link or junction: " + targetManifest);
+            }
             File.Copy(sourceManifest, targetManifest, true);
             writtenFiles.Add("runtime-manifest.json");
             copiedAny = true;
@@ -190,7 +287,7 @@ internal class PostInstall : IPostprocessBuildWithReport
         if (writtenFiles.Count > 0)
         {
             Directory.CreateDirectory(targetNativeDir);
-            File.WriteAllLines(receiptPath, writtenFiles.OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
+            File.WriteAllLines(receiptPath, writtenFiles.OrderBy(p => p, PathComparer));
         }
         else if (File.Exists(receiptPath))
         {
