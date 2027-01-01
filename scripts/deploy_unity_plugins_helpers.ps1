@@ -249,6 +249,10 @@ function Copy-FilePreservingRelativePath {
     }
 
     $destination = Join-Path -Path $DestinationRoot -ChildPath $RelativePath
+    # Keep files already copied from a higher-priority overlay prefix earlier in this deployment.
+    if (Test-Path -LiteralPath $destination) {
+        return
+    }
     $destinationDir = Split-Path -Parent $destination
     New-Item -ItemType Directory -Path $destinationDir -Force | Out-Null
     Copy-Item -LiteralPath $source -Destination $destination -Force
@@ -392,11 +396,23 @@ function Find-RosRuntimeDlls {
 }
 
 function Find-RosRootCandidates {
-    # Infer ROS roots from ROS2_ROOT and PATH/bin entries that contain an ament index.
+    # Respect AMENT_PREFIX_PATH overlay-before-underlay priority, then ROS2_ROOT and PATH/bin fallbacks.
     $roots = New-Object System.Collections.Generic.List[string]
-    if (-not [string]::IsNullOrWhiteSpace($env:ROS2_ROOT)) {
-        $roots.Add($env:ROS2_ROOT) | Out-Null
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $addRoot = {
+        param([string]$Candidate)
+        if ([string]::IsNullOrWhiteSpace($Candidate)) { return }
+        $normalized = $Candidate.TrimEnd('\', '/')
+        if ([string]::IsNullOrEmpty($normalized)) { $normalized = $Candidate }
+        if ($seen.Add($normalized)) {
+            $roots.Add($normalized) | Out-Null
+        }
     }
+
+    foreach ($prefixDir in ($env:AMENT_PREFIX_PATH -split [System.IO.Path]::PathSeparator)) {
+        & $addRoot $prefixDir
+    }
+    & $addRoot $env:ROS2_ROOT
 
     foreach ($pathDir in ($env:PATH -split [System.IO.Path]::PathSeparator)) {
         if ([string]::IsNullOrWhiteSpace($pathDir)) {
@@ -411,9 +427,9 @@ function Find-RosRootCandidates {
             continue
         }
         if (Test-Path -LiteralPath (Join-Path -Path $root -ChildPath "share\ament_index")) {
-            $roots.Add($root) | Out-Null
+            & $addRoot $root
         }
     }
 
-    return $roots | Select-Object -Unique
+    return $roots
 }

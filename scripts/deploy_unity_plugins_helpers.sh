@@ -139,7 +139,7 @@ copy_file_preserving_relative_path() {
   local source_file="$source_root/$relative_path"
   local destination_file="$destination_root/$relative_path"
 
-  if [ ! -f "$source_file" ]; then
+  if [ ! -f "$source_file" ] || [ -e "$destination_file" ]; then
     return 0
   fi
 
@@ -225,7 +225,44 @@ deploy_ros_runtime_share_closure() {
     copy_ros_runtime_share_closure "$source_share" "$streamingAssetsShareDestination"
 }
 
+deploy_ros_runtime_shares_from_candidates() {
+  local ros_root
+  while IFS= read -r ros_root; do
+    if [ -d "$ros_root/share" ]; then
+      deploy_ros_runtime_share_closure "$ros_root/share" || return
+    fi
+  done < <(emit_ros_root_candidates_unique)
+}
+
+emit_ros_root_candidates_unique() {
+  emit_ros_root_candidates | awk '
+    {
+      path = $0
+      while (length(path) > 1 && substr(path, length(path), 1) == "/") {
+        path = substr(path, 1, length(path) - 1)
+      }
+      if (length(path) > 0 && !seen[path]++) {
+        print path
+      }
+    }'
+}
+
 emit_ros_root_candidates() {
+  # Respect AMENT_PREFIX_PATH overlay-before-underlay priority first.
+  if [ -n "${AMENT_PREFIX_PATH:-}" ]; then
+    local old_ifs="$IFS"
+    local prefix_dir
+    IFS=:
+    for prefix_dir in $AMENT_PREFIX_PATH; do
+      IFS="$old_ifs"
+      if [ -n "$prefix_dir" ]; then
+        printf '%s\n' "$prefix_dir"
+      fi
+      IFS=:
+    done
+    IFS="$old_ifs"
+  fi
+
   if [ -n "${ROS2_ROOT:-}" ]; then
     printf '%s\n' "$ROS2_ROOT"
   fi

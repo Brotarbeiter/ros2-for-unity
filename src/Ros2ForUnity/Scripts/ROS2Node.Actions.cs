@@ -59,9 +59,17 @@ public partial class ROS2Node
         if (disposed)
             return false;
 
-        return WithSpinGate(() => WithLiveNode(
-            "remove action client",
-            liveNode => RequireActionNode(liveNode).RemoveActionClient(actionClient)));
+        return WithSpinGate(() =>
+        {
+            lock (mutex)
+            {
+                if (disposed || disposing || node == null)
+                    return false;
+
+                ThrowIfUninitializedLocked("remove action client");
+                return RequireActionNode(node).RemoveActionClient(actionClient);
+            }
+        });
     }
 
     /// <inheritdoc cref="IActionNode.CreateActionServer{TAction, TGoal, TResult, TFeedback}(string, Func{ActionUuid, TGoal, ActionGoalResponse}, Action{ServerGoalHandle{TAction, TGoal, TResult, TFeedback}}, Func{ServerGoalHandle{TAction, TGoal, TResult, TFeedback}, ActionCancelResponse}, TimeSpan?, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile)"/>
@@ -134,9 +142,17 @@ public partial class ROS2Node
         if (disposed)
             return false;
 
-        return WithSpinGate(() => WithLiveNode(
-            "remove action server",
-            liveNode => RequireActionNode(liveNode).RemoveActionServer(actionServer)));
+        return WithSpinGate(() =>
+        {
+            lock (mutex)
+            {
+                if (disposed || disposing || node == null)
+                    return false;
+
+                ThrowIfUninitializedLocked("remove action server");
+                return RequireActionNode(node).RemoveActionServer(actionServer);
+            }
+        });
     }
 }
 }  // namespace ROS2

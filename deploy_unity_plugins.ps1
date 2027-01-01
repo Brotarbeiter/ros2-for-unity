@@ -113,14 +113,13 @@ try {
             Copy-FilesWithRobocopy -Source $binDir -Destination $windowsPluginDir -Includes @("*.*") -Excludes @("*_py.dll", "*_python.dll") -ExcludeNamePattern $testInterfaceNativePattern -ForceOverwrite
         }
 
-        foreach ($ros2Root in Find-RosRootCandidates) {
-            $ros2Share = Join-Path -Path $ros2Root -ChildPath "share"
-            if (Test-Path -LiteralPath $ros2Share) {
-                Invoke-Timed "ROS2 runtime share deploy" {
+        Invoke-Timed "ROS2 runtime share deploy" {
+            foreach ($ros2Root in Find-RosRootCandidates) {
+                $ros2Share = Join-Path -Path $ros2Root -ChildPath "share"
+                if (Test-Path -LiteralPath $ros2Share) {
                     Copy-RosRuntimeShareClosure -SourceShare $ros2Share -DestinationShare $shareDestination
                     Copy-RosRuntimeShareClosure -SourceShare $ros2Share -DestinationShare $streamingAssetsShareDestination
                 }
-                break
             }
         }
 

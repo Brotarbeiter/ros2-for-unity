@@ -82,7 +82,15 @@ for name in "${interface_names[@]}"; do
   test_interface_targets+="|${test_interface_package}_${name}__rosidl_typesupport_${role}_native"
 done
 test_interface_native_pattern=".*/lib($test_interface_targets)\.(so(\.[0-9]+)*|a)"
-native_files=(-regextype posix-extended \( -type f -o -type l \) -not -regex "$test_interface_native_pattern")
+# libdl belongs to the system C library (glibc) and must not be redistributed; exclude all names and symlinks.
+native_files=(
+  -regextype posix-extended
+  \( -type f -o -type l \)
+  -not -regex "$test_interface_native_pattern"
+  -not -name "libdl-*.so"
+  -not -name "libdl.so"
+  -not -name "libdl.so.*"
+)
 
 if [[ "$has_interface_index" == false ]]; then
   for source in "$installRoot/lib/dotnet" "$installRoot/lib" "$installRoot/standalone" "$installRoot/resources"; do
@@ -106,21 +114,15 @@ for required_managed in ros2cs_common.dll ros2cs_core.dll; do
   fi
 done
 # Standalone/resource outputs are optional; non-standalone builds must still deploy the core plugins.
-# libdl belongs to the system C library (glibc) and must not be redistributed; ros2cs up to 1.3.0 can place it in standalone/.
 if [ -d "$installRoot/standalone" ]; then
-  run_timed "standalone native deploy" copy_find_batch "$installRoot/standalone" "${nativePluginDir}/" "${native_files[@]}" -not -name "libdl-*.so"
+  run_timed "standalone native deploy" copy_find_batch "$installRoot/standalone" "${nativePluginDir}/" "${native_files[@]}"
 fi
 run_timed "native lib deploy" copy_find_batch "$installRoot/lib/" "${nativePluginDir}/" "${native_files[@]}" -not -name "*_python.so"
 if [ -d "$installRoot/resources" ]; then
   run_timed "resource native deploy" copy_find_batch "$installRoot/resources" "${nativePluginDir}/" "${native_files[@]}" -name "*.so"
 fi
 
-while IFS= read -r ros_root; do
-  if [ -d "$ros_root/share" ]; then
-    run_timed "ROS2 runtime share deploy" deploy_ros_runtime_share_closure "$ros_root/share"
-    break
-  fi
-done < <(emit_ros_root_candidates | sort -u)
+run_timed "ROS2 runtime share deploy" deploy_ros_runtime_shares_from_candidates
 
 run_timed "ROS2 root runtime lib deploy" copy_ros_root_runtime_libs
 run_timed "system runtime lib deploy" copy_ldconfig_runtime_libs
@@ -150,7 +152,7 @@ if [ -d "$installRoot/standalone" ] || [ -d "$installRoot/resources" ] || compge
   fi
   if compgen -G "${nativePluginDir}/librmw_cyclonedds_cpp.so*" > /dev/null || [ -f "${nativePluginDir}/share/ament_index/resource_index/rmw_typesupport/rmw_cyclonedds_cpp" ]; then
     require_file_glob "Cyclone DDS runtime" "${nativePluginDir}/libddsc.so*"
-    require_file_glob "rmw_cyclonedds_cpp runtime" "${nativePluginDir}/librmw_cyclonedds_cpp.so*"
+    require_file_glob "rmw_cyclonedds_cpp runtime" "${nativePluginDir}/librmw_cyclonedds_cpp.so"
     require_file_glob "rmw_cyclonedds_cpp package index" "${nativePluginDir}/share/ament_index/resource_index/packages/rmw_cyclonedds_cpp"
     require_file_glob "rmw_cyclonedds_cpp typesupport index" "${nativePluginDir}/share/ament_index/resource_index/rmw_typesupport/rmw_cyclonedds_cpp"
     require_file_glob "StreamingAssets rmw_cyclonedds_cpp package index" "${streamingAssetsShareDestination}/ament_index/resource_index/packages/rmw_cyclonedds_cpp"

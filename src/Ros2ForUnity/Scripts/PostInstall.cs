@@ -100,26 +100,42 @@ internal class PostInstall : IPostprocessBuildWithReport
     internal static bool CopyShareFallbackIfNeeded(string sourcePluginDir, string dataDir, string targetNativeDir)
     {
         string streamingAssetsShare = Path.Combine(dataDir, "StreamingAssets", "Ros2ForUnity", "share");
-        if (Directory.Exists(streamingAssetsShare))
+        if (ROS2ForUnity.HasUsableShareSentinel(streamingAssetsShare))
         {
             return false;
+        }
+        if (Directory.Exists(streamingAssetsShare))
+        {
+            Debug.LogWarning(
+                "StreamingAssets share directory is incomplete (missing rmw_implementation index); syncing fallback from plugin directory: " +
+                streamingAssetsShare);
         }
 
         bool copiedAny = false;
         string sourceShare = Path.Combine(sourcePluginDir, "share");
+        string destinationShare = Path.Combine(targetNativeDir, "share");
+        // Synchronize only ROS2ForUnity's fallback share directory so repeated builds remove stale entries.
+        if (Directory.Exists(destinationShare))
+        {
+            Directory.Delete(destinationShare, true);
+        }
         if (Directory.Exists(sourceShare))
         {
-            CopyDirectoryExcludingMeta(sourceShare, Path.Combine(targetNativeDir, "share"));
+            CopyDirectoryExcludingMeta(sourceShare, destinationShare);
             copiedAny = true;
         }
 
         string sourceManifest = Path.Combine(sourcePluginDir, "runtime-manifest.json");
         string targetManifest = Path.Combine(targetNativeDir, "runtime-manifest.json");
-        if (File.Exists(sourceManifest) && !File.Exists(targetManifest))
+        if (File.Exists(sourceManifest))
         {
             Directory.CreateDirectory(targetNativeDir);
-            File.Copy(sourceManifest, targetManifest, false);
+            File.Copy(sourceManifest, targetManifest, true);
             copiedAny = true;
+        }
+        else if (File.Exists(targetManifest))
+        {
+            File.Delete(targetManifest);
         }
 
         return copiedAny;

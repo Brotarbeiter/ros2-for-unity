@@ -55,13 +55,14 @@ internal static partial class Program
                     "node-clock-terminal" => [CoreClockFailureTerminalRollbackIsRecordedOnShutdown],
                     "lazy-path-recovery" => [LazyPathLookupRecoversAfterTransientError],
                     "batch1-hardening" => [
-                        ValidateProcessArchitectureRejectsNon64BitTargets,
+                        ValidateProcessArchitectureRejectsNonX64Targets,
                         SetProcessEnvironmentVariableMirrorsNativeEnvironment,
                         PostInstallCopiesShareFallbackOnlyWhenStreamingAssetsShareMissing],
                     "batch3-actions" => [
                         CoreActionRemovalsShareSpinGateBackoffAndSucceedAfterRelease,
                         CoreActionsRejectPlainNodeWithoutIActionNode,
-                        CoreActionRemovalsReturnFalseAfterDispose],
+                        CoreActionRemovalsReturnFalseAfterDispose,
+                        CoreActionRemovalsReturnFalseDuringConcurrentDispose],
                     _ => throw new ArgumentException("Unknown scenario: " + args[0])
                 };
 #endif

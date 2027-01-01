@@ -135,7 +135,10 @@ namespace ROS2
                 where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
                 where TGoal : Message, new()
                 where TResult : Message, new()
-                where TFeedback : Message, new() => OnCreateActionClient(actionName) as ActionClient<TAction, TGoal, TResult, TFeedback>;
+                where TFeedback : Message, new() =>
+                (OnCreateActionClientWithArgs != null
+                    ? OnCreateActionClientWithArgs(actionName, goalServiceQos, resultServiceQos, cancelServiceQos, feedbackTopicQos, statusTopicQos)
+                    : OnCreateActionClient(actionName)) as ActionClient<TAction, TGoal, TResult, TFeedback>;
 
             public ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
                 string actionName,
@@ -151,7 +154,11 @@ namespace ROS2
                 where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
                 where TGoal : Message, new()
                 where TResult : Message, new()
-                where TFeedback : Message, new() => OnCreateActionServer(actionName) as ActionServer<TAction, TGoal, TResult, TFeedback>;
+                where TFeedback : Message, new() =>
+                (OnCreateActionServerSync != null
+                    ? OnCreateActionServerSync(actionName, goalCallback, executeCallback, cancelCallback, resultTimeout,
+                        goalServiceQos, resultServiceQos, cancelServiceQos, feedbackTopicQos, statusTopicQos)
+                    : OnCreateActionServer(actionName)) as ActionServer<TAction, TGoal, TResult, TFeedback>;
 
             public ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
                 string actionName,
@@ -167,7 +174,11 @@ namespace ROS2
                 where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
                 where TGoal : Message, new()
                 where TResult : Message, new()
-                where TFeedback : Message, new() => OnCreateActionServer(actionName) as ActionServer<TAction, TGoal, TResult, TFeedback>;
+                where TFeedback : Message, new() =>
+                (OnCreateActionServerAsync != null
+                    ? OnCreateActionServerAsync(actionName, goalCallback, executeCallback, cancelCallback, resultTimeout,
+                        goalServiceQos, resultServiceQos, cancelServiceQos, feedbackTopicQos, statusTopicQos)
+                    : OnCreateActionServer(actionName)) as ActionServer<TAction, TGoal, TResult, TFeedback>;
 
             public bool RemoveActionClient(IActionClientBase value) => OnRemoveActionClient(value);
             public bool RemoveActionServer(IActionServerBase value) => OnRemoveActionServer(value);
@@ -194,6 +205,9 @@ namespace ROS2
         internal static Func<IClientBase, bool> OnRemoveClient = _ => throw new NotSupportedException();
         internal static Func<string, object> OnCreateActionClient = _ => throw new NotSupportedException();
         internal static Func<string, object> OnCreateActionServer = _ => throw new NotSupportedException();
+        internal static Func<string, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, object> OnCreateActionClientWithArgs;
+        internal static Func<string, Delegate, Delegate, Delegate, TimeSpan?, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, object> OnCreateActionServerSync;
+        internal static Func<string, Delegate, Delegate, Delegate, TimeSpan?, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, object> OnCreateActionServerAsync;
         internal static Func<IActionClientBase, bool> OnRemoveActionClient = _ => throw new NotSupportedException();
         internal static Func<IActionServerBase, bool> OnRemoveActionServer = _ => throw new NotSupportedException();
         internal static Func<string> OnGetRmwImplementation = () => "test";

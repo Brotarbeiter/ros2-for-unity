@@ -16,11 +16,51 @@ internal static partial class Program
         int serverRemoved = 0;
         var stubClient = new ActionClient<StubAction, Message, Message, Message>();
         var stubServer = new ActionServer<StubAction, Message, Message, Message>();
+        var stubAsyncServer = new ActionServer<StubAction, Message, Message, Message>();
+        using var goalQos = new QualityOfServiceProfile(QosPresetProfile.DEFAULT);
+        using var resultQos = new QualityOfServiceProfile(QosPresetProfile.DEFAULT);
+        using var cancelQos = new QualityOfServiceProfile(QosPresetProfile.DEFAULT);
+        using var feedbackQos = new QualityOfServiceProfile(QosPresetProfile.SENSOR_DATA);
+        using var statusQos = new QualityOfServiceProfile(QosPresetProfile.SENSOR_DATA);
+        Func<ActionUuid, Message, ActionGoalResponse> goalCb = (_, _) => ActionGoalResponse.AcceptAndExecute;
+        Action<ServerGoalHandle<StubAction, Message, Message, Message>> syncExecCb = _ => { };
+        Func<ServerGoalHandle<StubAction, Message, Message, Message>, System.Threading.Tasks.Task> asyncExecCb =
+            async _ => { await System.Threading.Tasks.Task.CompletedTask; };
+        Func<ServerGoalHandle<StubAction, Message, Message, Message>, ActionCancelResponse> cancelCb =
+            _ => ActionCancelResponse.Accept;
+        var timeout = TimeSpan.FromSeconds(42);
+        int clientCreateCalls = 0, syncCreateCalls = 0, asyncCreateCalls = 0;
         using var spinEntered = new ManualResetEventSlim();
         using var releaseSpin = new ManualResetEventSlim();
 
-        Ros2cs.OnCreateActionClient = name => stubClient;
-        Ros2cs.OnCreateActionServer = name => stubServer;
+        Ros2cs.OnCreateActionClientWithArgs = (name, g, r, c, fb, st) =>
+        {
+            clientCreateCalls++;
+            Check(name == "/fib" && ReferenceEquals(g, goalQos) && ReferenceEquals(r, resultQos)
+                && ReferenceEquals(c, cancelQos) && ReferenceEquals(fb, feedbackQos) && ReferenceEquals(st, statusQos),
+                "CreateActionClient forwarded unexpected arguments");
+            return stubClient;
+        };
+        Ros2cs.OnCreateActionServerSync = (name, gcb, ecb, ccb, rt, g, r, c, fb, st) =>
+        {
+            syncCreateCalls++;
+            Check(name == "/fib" && ReferenceEquals(gcb, goalCb) && ReferenceEquals(ecb, syncExecCb)
+                && ReferenceEquals(ccb, cancelCb) && rt == timeout
+                && ReferenceEquals(g, goalQos) && ReferenceEquals(r, resultQos)
+                && ReferenceEquals(c, cancelQos) && ReferenceEquals(fb, feedbackQos) && ReferenceEquals(st, statusQos),
+                "Sync CreateActionServer forwarded unexpected arguments");
+            return stubServer;
+        };
+        Ros2cs.OnCreateActionServerAsync = (name, gcb, ecb, ccb, rt, g, r, c, fb, st) =>
+        {
+            asyncCreateCalls++;
+            Check(name == "/fib_async" && ReferenceEquals(gcb, goalCb) && ReferenceEquals(ecb, asyncExecCb)
+                && ReferenceEquals(ccb, cancelCb) && rt == timeout
+                && ReferenceEquals(g, goalQos) && ReferenceEquals(r, resultQos)
+                && ReferenceEquals(c, cancelQos) && ReferenceEquals(fb, feedbackQos) && ReferenceEquals(st, statusQos),
+                "Async CreateActionServer forwarded unexpected arguments");
+            return stubAsyncServer;
+        };
         Ros2cs.OnRemoveActionClient = value =>
         {
             Check(ReferenceEquals(value, stubClient), "RemoveActionClient forwarded wrong client");
@@ -43,18 +83,17 @@ internal static partial class Program
 
         try
         {
-            var createdClient = node.CreateActionClient<StubAction, Message, Message, Message>("/fib");
+            var createdClient = node.CreateActionClient<StubAction, Message, Message, Message>(
+                "/fib", goalQos, resultQos, cancelQos, feedbackQos, statusQos);
             var createdServer = node.CreateActionServer<StubAction, Message, Message, Message>(
-                "/fib",
-                (_, _) => ActionGoalResponse.AcceptAndExecute,
-                _ => { });
+                "/fib", goalCb, syncExecCb, cancelCb, timeout, goalQos, resultQos, cancelQos, feedbackQos, statusQos);
             var createdAsyncServer = node.CreateActionServer<StubAction, Message, Message, Message>(
-                "/fib_async",
-                (_, _) => ActionGoalResponse.AcceptAndExecute,
-                async _ => { await System.Threading.Tasks.Task.CompletedTask; });
+                "/fib_async", goalCb, asyncExecCb, cancelCb, timeout, goalQos, resultQos, cancelQos, feedbackQos, statusQos);
             Check(ReferenceEquals(createdClient, stubClient), "CreateActionClient returned wrong instance");
             Check(ReferenceEquals(createdServer, stubServer), "CreateActionServer returned wrong instance");
-            Check(ReferenceEquals(createdAsyncServer, stubServer), "Async CreateActionServer returned wrong instance");
+            Check(ReferenceEquals(createdAsyncServer, stubAsyncServer), "Async CreateActionServer returned wrong instance");
+            Check(clientCreateCalls == 1 && syncCreateCalls == 1 && asyncCreateCalls == 1,
+                $"Unexpected action create call counts: client={clientCreateCalls}, sync={syncCreateCalls}, async={asyncCreateCalls}");
 
             Check(spinEntered.Wait(waitTimeout), "Blocked spin did not start");
             var watch = Stopwatch.StartNew();
@@ -80,6 +119,9 @@ internal static partial class Program
             Ros2cs.OnSpinOnce = null;
             Ros2cs.OnCreateActionClient = _ => throw new NotSupportedException();
             Ros2cs.OnCreateActionServer = _ => throw new NotSupportedException();
+            Ros2cs.OnCreateActionClientWithArgs = null;
+            Ros2cs.OnCreateActionServerSync = null;
+            Ros2cs.OnCreateActionServerAsync = null;
             Ros2cs.OnRemoveActionClient = _ => throw new NotSupportedException();
             Ros2cs.OnRemoveActionServer = _ => throw new NotSupportedException();
         }
@@ -123,6 +165,73 @@ internal static partial class Program
         }
         finally
         {
+            Ros2cs.OnRemoveActionClient = _ => throw new NotSupportedException();
+            Ros2cs.OnRemoveActionServer = _ => throw new NotSupportedException();
+        }
+    }
+
+    private static void CoreActionRemovalsReturnFalseDuringConcurrentDispose()
+    {
+        int calls = 0;
+        using var removeNodeEntered = new ManualResetEventSlim();
+        using var releaseRemoveNode = new ManualResetEventSlim();
+        Ros2cs.OnRemoveActionClient = _ => { Interlocked.Increment(ref calls); return true; };
+        Ros2cs.OnRemoveActionServer = _ => { Interlocked.Increment(ref calls); return true; };
+        Ros2cs.NodeOutcome = _ =>
+        {
+            removeNodeEntered.Set();
+            releaseRemoveNode.Wait(TimeSpan.FromSeconds(5));
+            return NativeReleaseResult.Succeeded;
+        };
+        try
+        {
+            using var core = new ROS2UnityCore();
+            ROS2Node node = core.CreateNode("racing_action_node");
+            var client = new ActionClient<StubAction, Message, Message, Message>();
+            var server = new ActionServer<StubAction, Message, Message, Message>();
+
+            using var clientStarted = new ManualResetEventSlim();
+            using var serverStarted = new ManualResetEventSlim();
+            System.Threading.Tasks.Task<bool> removeClientTask = null;
+            System.Threading.Tasks.Task<bool> removeServerTask = null;
+            Ros2cs.NodeOutcome = _ =>
+            {
+                removeNodeEntered.Set();
+                removeClientTask = System.Threading.Tasks.Task.Run(() =>
+                {
+                    clientStarted.Set();
+                    return node.RemoveActionClient(client);
+                });
+                removeServerTask = System.Threading.Tasks.Task.Run(() =>
+                {
+                    serverStarted.Set();
+                    return node.RemoveActionServer(server);
+                });
+                clientStarted.Wait(TimeSpan.FromSeconds(5));
+                serverStarted.Wait(TimeSpan.FromSeconds(5));
+                Thread.Sleep(25);
+                releaseRemoveNode.Wait(TimeSpan.FromSeconds(5));
+                return NativeReleaseResult.Succeeded;
+            };
+            // Release after the background removals have started while disposing is still true.
+            var releaseTask = System.Threading.Tasks.Task.Run(() =>
+            {
+                clientStarted.Wait(TimeSpan.FromSeconds(5));
+                serverStarted.Wait(TimeSpan.FromSeconds(5));
+                Thread.Sleep(30);
+                releaseRemoveNode.Set();
+            });
+            Check(node.TryDispose(), "Node did not dispose cleanly during concurrent action removals");
+            releaseTask.GetAwaiter().GetResult();
+            Check(removeNodeEntered.IsSet, "TryRemoveNode hook did not run");
+            Check(!removeClientTask.GetAwaiter().GetResult(), "Concurrent RemoveActionClient did not return false");
+            Check(!removeServerTask.GetAwaiter().GetResult(), "Concurrent RemoveActionServer did not return false");
+            Check(calls == 0, "Concurrent action removal invoked native removal during/after disposal");
+        }
+        finally
+        {
+            releaseRemoveNode.Set();
+            Ros2cs.NodeOutcome = _ => NativeReleaseResult.Succeeded;
             Ros2cs.OnRemoveActionClient = _ => throw new NotSupportedException();
             Ros2cs.OnRemoveActionServer = _ => throw new NotSupportedException();
         }

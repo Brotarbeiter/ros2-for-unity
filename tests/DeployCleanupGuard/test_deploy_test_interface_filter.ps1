@@ -57,6 +57,7 @@ function Assert-Absent([string]$Path) {
 
 New-Item -ItemType Directory -Path $work | Out-Null
 $previousRosRoot = $env:ROS2_ROOT
+$previousAmentPrefixPath = $env:AMENT_PREFIX_PATH
 $previousPath = $env:PATH
 try {
     New-Item -ItemType Directory -Path $plugins, (Join-Path $fakeRepo "scripts") -Force | Out-Null
@@ -182,9 +183,35 @@ try {
     if ($result.ExitCode -ne 0) { throw $result.Output }
     Assert-File "$native\$neighborShim"
     Assert-File "$plugins\test_msgs_assembly.dll"
-    Write-Host "PASS ABI fixture deployment exclusion and missing-index guard"
+
+    # Multi-prefix AMENT_PREFIX_PATH test: Fast DDS in underlay, Cyclone DDS in overlay, overlay wins on overlap.
+    $underlay = Join-Path $work "underlay"
+    $overlay = Join-Path $work "overlay"
+    New-FixtureFile "$underlay\share\$index\packages\rmw_implementation"
+    [IO.File]::WriteAllText("$underlay\share\$index\packages\rmw_implementation", "underlay")
+    New-FixtureFile "$underlay\share\$index\rmw_typesupport\rmw_fastrtps_cpp"
+    New-FixtureFile "$overlay\share\$index\packages\rmw_implementation"
+    [IO.File]::WriteAllText("$overlay\share\$index\packages\rmw_implementation", "overlay")
+    foreach ($idx in $cycloneIndexes) {
+        New-FixtureFile "$overlay\share\$index\$idx\rmw_cyclonedds_cpp"
+    }
+    $env:AMENT_PREFIX_PATH = "$overlay;$underlay"
+    $env:ROS2_ROOT = $underlay
+    $result = Invoke-Deploy $install
+    if ($result.ExitCode -ne 0) { throw $result.Output }
+    foreach ($share in @("$native\share", $streamingShare)) {
+        Assert-File "$share\$index\rmw_typesupport\rmw_fastrtps_cpp"
+        foreach ($idx in $cycloneIndexes) {
+            Assert-File "$share\$index\$idx\rmw_cyclonedds_cpp"
+        }
+        if ([IO.File]::ReadAllText("$share\$index\packages\rmw_implementation") -ne "overlay") {
+            throw "Overlay prefix did not take precedence in '$share'."
+        }
+    }
+    Write-Host "PASS ABI fixture deployment exclusion, multi-prefix share, and missing-index guard"
 } finally {
     $env:ROS2_ROOT = $previousRosRoot
+    $env:AMENT_PREFIX_PATH = $previousAmentPrefixPath
     $env:PATH = $previousPath
     $item = Get-Item -LiteralPath $work
     if ($item.Parent.FullName -eq $tempRoot -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {

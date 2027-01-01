@@ -198,24 +198,28 @@ internal static partial class Program
     [DllImport("libc.so.6", EntryPoint = "getenv", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern IntPtr LinuxGetEnv(string name);
 
-    private static void ValidateProcessArchitectureRejectsNon64BitTargets()
+    private static void ValidateProcessArchitectureRejectsNonX64Targets()
     {
-        ROS2ForUnity.ValidateProcessArchitecture("jazzy", true, 8);
-        ROS2ForUnity.ValidateProcessArchitecture("lyrical", false, 8);
-        ROS2ForUnity.ValidateProcessArchitecture("jazzy", false, 4);
+        ROS2ForUnity.ValidateProcessArchitecture("jazzy", true, Architecture.X64);
+        ROS2ForUnity.ValidateProcessArchitecture("lyrical", false, Architecture.X64);
+        ROS2ForUnity.ValidateProcessArchitecture("jazzy", false, Architecture.X86);
+        ROS2ForUnity.ValidateProcessArchitecture("jazzy", false, Architecture.Arm64);
 
         foreach (var (distro, standalone) in new[] { ("jazzy", true), ("lyrical", false), ("lyrical", true) })
         {
-            bool threw = false;
-            try
+            foreach (Architecture badArch in new[] { Architecture.X86, Architecture.Arm64 })
             {
-                ROS2ForUnity.ValidateProcessArchitecture(distro, standalone, 4);
+                bool threw = false;
+                try
+                {
+                    ROS2ForUnity.ValidateProcessArchitecture(distro, standalone, badArch);
+                }
+                catch (PlatformNotSupportedException)
+                {
+                    threw = true;
+                }
+                Check(threw, $"Expected PlatformNotSupportedException for distro={distro}, standalone={standalone}, arch={badArch}");
             }
-            catch (PlatformNotSupportedException)
-            {
-                threw = true;
-            }
-            Check(threw, $"Expected PlatformNotSupportedException for distro={distro}, standalone={standalone}, ptr=4");
         }
     }
 
@@ -291,15 +295,46 @@ internal static partial class Program
 
             string dataWithSa = Path.Combine(root, "player_with_sa_Data");
             string saShare = Path.Combine(dataWithSa, "StreamingAssets", "Ros2ForUnity", "share");
+            string saIndex = Path.Combine(saShare, "ament_index", "resource_index", "packages");
             string nativeWithSa = Path.Combine(dataWithSa, "Plugins");
-            Directory.CreateDirectory(saShare);
+            Directory.CreateDirectory(saIndex);
+            File.WriteAllText(Path.Combine(saIndex, "rmw_implementation"), "ok");
             Directory.CreateDirectory(nativeWithSa);
             Check(!PostInstall.CopyShareFallbackIfNeeded(sourcePlugins, dataWithSa, nativeWithSa),
-                "Expected fallback copy to skip when StreamingAssets/Ros2ForUnity/share exists");
+                "Expected fallback copy to skip when complete StreamingAssets/Ros2ForUnity/share exists");
             Check(!Directory.Exists(Path.Combine(nativeWithSa, "share")),
-                "Fallback share directory should not be created when StreamingAssets share exists");
+                "Fallback share directory should not be created when complete StreamingAssets share exists");
             Check(!File.Exists(Path.Combine(nativeWithSa, "runtime-manifest.json")),
-                "Fallback runtime-manifest.json should not be copied when StreamingAssets share exists");
+                "Fallback runtime-manifest.json should not be copied when complete StreamingAssets share exists");
+
+            string dataIncompleteSa = Path.Combine(root, "player_incomplete_sa_Data");
+            Directory.CreateDirectory(Path.Combine(dataIncompleteSa, "StreamingAssets", "Ros2ForUnity", "share"));
+            string nativeIncompleteSa = Path.Combine(dataIncompleteSa, "Plugins");
+            Directory.CreateDirectory(nativeIncompleteSa);
+            Check(PostInstall.CopyShareFallbackIfNeeded(sourcePlugins, dataIncompleteSa, nativeIncompleteSa),
+                "Expected fallback copy when StreamingAssets/Ros2ForUnity/share is incomplete");
+            Check(File.Exists(Path.Combine(nativeIncompleteSa, "share", "ament_index", "resource_index", "packages", "rmw_implementation")),
+                "Fallback share was not copied for incomplete StreamingAssets");
+
+            // Repeated fallback build removes stale share files, overwrites manifest, and deletes removed manifest.
+            string staleFile = Path.Combine(nativeNoSa, "share", "ament_index", "resource_index", "packages", "removed_pkg");
+            File.WriteAllText(staleFile, "stale");
+            File.WriteAllText(Path.Combine(sourcePlugins, "runtime-manifest.json"), "{\"v\":2}");
+            Check(PostInstall.CopyShareFallbackIfNeeded(sourcePlugins, dataNoSa, nativeNoSa),
+                "Expected repeated fallback sync to succeed");
+            Check(!File.Exists(staleFile), "Repeated fallback build retained stale share file");
+            Check(File.ReadAllText(Path.Combine(nativeNoSa, "runtime-manifest.json")) == "{\"v\":2}",
+                "Repeated fallback build did not overwrite runtime-manifest.json");
+            File.Delete(Path.Combine(sourcePlugins, "runtime-manifest.json"));
+            Check(PostInstall.CopyShareFallbackIfNeeded(sourcePlugins, dataNoSa, nativeNoSa),
+                "Expected fallback sync to succeed when source manifest is removed");
+            Check(!File.Exists(Path.Combine(nativeNoSa, "runtime-manifest.json")),
+                "Repeated fallback build retained stale runtime-manifest.json");
+
+            // Runtime sentinel prefers complete plugin fallback over incomplete StreamingAssets share.
+            Check(ROS2ForUnity.HasUsableShareSentinel(saShare), "Complete StreamingAssets share sentinel rejected");
+            Check(!ROS2ForUnity.HasUsableShareSentinel(Path.Combine(dataIncompleteSa, "StreamingAssets", "Ros2ForUnity", "share")),
+                "Incomplete StreamingAssets share sentinel accepted");
         }
         finally
         {
