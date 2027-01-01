@@ -20,6 +20,7 @@
     <Compile Include="../../src/Ros2ForUnity/Scripts/ROS2UnityCore.Shutdown.cs" Link="ROS2UnityCore.Shutdown.cs" />
     <Compile Include="../../src/Ros2ForUnity/Scripts/ROS2ExecutorLifecycle.cs" Link="ROS2ExecutorLifecycle.cs" />
     <Compile Include="../../src/Ros2ForUnity/Scripts/ROS2Node.cs" Link="ROS2Node.cs" />
+    <Compile Include="../../src/Ros2ForUnity/Scripts/ROS2Node.Actions.cs" Link="ROS2Node.Actions.cs" />
     <Compile Include="../../src/Ros2ForUnity/Scripts/PostInstall.cs" Link="PostInstall.cs" />
   </ItemGroup>
 </Project>

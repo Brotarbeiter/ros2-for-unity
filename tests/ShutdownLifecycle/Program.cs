@@ -58,6 +58,10 @@ internal static partial class Program
                         ValidateProcessArchitectureRejectsNon64BitTargets,
                         SetProcessEnvironmentVariableMirrorsNativeEnvironment,
                         PostInstallCopiesShareFallbackOnlyWhenStreamingAssetsShareMissing],
+                    "batch3-actions" => [
+                        CoreActionRemovalsShareSpinGateBackoffAndSucceedAfterRelease,
+                        CoreActionsRejectPlainNodeWithoutIActionNode,
+                        CoreActionRemovalsReturnFalseAfterDispose],
                     _ => throw new ArgumentException("Unknown scenario: " + args[0])
                 };
 #endif
