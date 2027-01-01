@@ -49,7 +49,7 @@ internal static class Program
         Ros2cs.Init();
         try
         {
-            using var node = (IActionNode)Ros2cs.CreateNode("rv_interop_" + mode + "_" + Guid.NewGuid().ToString("N"));
+            using var node = Ros2cs.CreateNode("rv_interop_" + mode + "_" + Guid.NewGuid().ToString("N"));
             if (mode == "client") return RunClient(node, actionName);
             if (mode == "server") return RunServer(node, actionName, readyFile);
             throw new ArgumentException("Unknown mode: " + mode);
@@ -60,26 +60,50 @@ internal static class Program
         }
     }
 
-    private static int RunClient(IActionNode node, string actionName)
+    private static int RunClient(INode node, string actionName)
     {
-        var client = node.CreateActionClient<Fibonacci, Fibonacci_Goal, Fibonacci_Result, Fibonacci_Feedback>(actionName);
+        var ackPub = node.CreatePublisher<std_msgs.msg.Int32>(actionName + "_fb_ack");
+        var client = ((IActionNode)node).CreateActionClient<Fibonacci, Fibonacci_Goal, Fibonacci_Result, Fibonacci_Feedback>(actionName);
         if (!client.WaitForActionServer(TimeSpan.FromSeconds(15)))
             throw new Exception("rclpy action server unavailable");
 
         var fbs = new List<int[]>();
+        var fbDone = new ManualResetEventSlim(false);
         var gt = client.SendGoalAsync(new Fibonacci_Goal { Order = 5 }, fb =>
         {
-            lock (fbs) { fbs.Add((int[])fb.Sequence.Clone()); }
+            int count;
+            lock (fbs)
+            {
+                fbs.Add((int[])fb.Sequence.Clone());
+                count = fbs.Count;
+            }
+            ackPub.Publish(new std_msgs.msg.Int32 { Data = count });
+            if (count >= ExpectedFeedback.Length) fbDone.Set();
         });
         SpinUntil(node, () => gt.IsCompleted, "goal resp");
         var gh = gt.GetAwaiter().GetResult();
         if (!gh.Accepted) throw new Exception("goal rejected by rclpy");
         var rt = gh.GetResultAsync();
-        SpinUntil(node, () => rt.IsCompleted, "result resp");
+        var resultWatch = Stopwatch.StartNew();
+        long lastAckMs = -1000;
+        while (!rt.IsCompleted && resultWatch.ElapsedMilliseconds < 20000)
+        {
+            Ros2cs.SpinOnce(node, 0.05);
+            if (fbDone.IsSet && resultWatch.ElapsedMilliseconds - lastAckMs >= 100)
+            {
+                int count;
+                lock (fbs) { count = fbs.Count; }
+                ackPub.Publish(new std_msgs.msg.Int32 { Data = count });
+                lastAckMs = resultWatch.ElapsedMilliseconds;
+            }
+        }
+        if (!rt.IsCompleted) throw new TimeoutException("Timed out waiting for: result resp");
         var rr = rt.GetAwaiter().GetResult();
         if (rr.Status != ActionGoalStatus.Succeeded)
             throw new Exception($"unexpected roundtrip status: {rr.Status}");
         AssertSequence(rr.Result.Sequence, ExpectedResult, "result");
+        // Verify feedback completion independently from the result task.
+        SpinUntil(node, () => fbDone.IsSet, "all roundtrip feedbacks", 5000);
         lock (fbs)
         {
             if (fbs.Count != ExpectedFeedback.Length)
@@ -105,10 +129,22 @@ internal static class Program
         return 0;
     }
 
-    private static int RunServer(IActionNode node, string actionName, string readyFile)
+    private static int RunServer(INode node, string actionName, string readyFile)
     {
         int doneCount = 0;
-        node.CreateActionServer<Fibonacci, Fibonacci_Goal, Fibonacci_Result, Fibonacci_Feedback>(
+        int ackCount = 0;
+        var ackDone = new ManualResetEventSlim(false);
+        node.CreateSubscription<std_msgs.msg.Int32>(actionName + "_fb_ack", msg =>
+        {
+            int cur;
+            do
+            {
+                cur = Volatile.Read(ref ackCount);
+                if (msg.Data <= cur) break;
+            } while (Interlocked.CompareExchange(ref ackCount, msg.Data, cur) != cur);
+            if (Volatile.Read(ref ackCount) >= ExpectedFeedback.Length) ackDone.Set();
+        });
+        ((IActionNode)node).CreateActionServer<Fibonacci, Fibonacci_Goal, Fibonacci_Result, Fibonacci_Feedback>(
             actionName,
             (id, goal) => ActionGoalResponse.AcceptAndExecute,
             async handle =>
@@ -124,7 +160,12 @@ internal static class Program
                     }
                     seq.Add(seq[i] + seq[i - 1]);
                     handle.PublishFeedback(new Fibonacci_Feedback { Sequence = seq.ToArray() });
-                    await Task.Delay(handle.Goal.Order > 10 ? 80 : 15).ConfigureAwait(false);
+                    if (handle.Goal.Order > 10) await Task.Delay(80).ConfigureAwait(false);
+                }
+                if (handle.Goal.Order <= 10 && !ackDone.Wait(TimeSpan.FromSeconds(10)))
+                {
+                    handle.Abort(new Fibonacci_Result { Sequence = seq.ToArray() });
+                    throw new TimeoutException($"rclpy client acked {Volatile.Read(ref ackCount)}/{ExpectedFeedback.Length} feedbacks");
                 }
                 handle.Succeed(new Fibonacci_Result { Sequence = seq.ToArray() });
                 Interlocked.Increment(ref doneCount);

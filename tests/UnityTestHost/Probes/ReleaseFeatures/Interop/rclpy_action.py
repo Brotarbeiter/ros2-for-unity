@@ -9,6 +9,7 @@ import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
+from std_msgs.msg import Int32
 
 EXPECTED_FEEDBACK = [
     [0, 1, 1],
@@ -21,8 +22,21 @@ EXPECTED_RESULT = [0, 1, 1, 2, 3, 5]
 
 def run_server(action_name: str, ready_file: str) -> None:
     node = rclpy.create_node("rv_rclpy_server")
+    group = ReentrantCallbackGroup()
     done_count = 0
+    ack_count = 0
     lock = threading.Lock()
+    ack_done = threading.Event()
+
+    def on_ack(msg: Int32) -> None:
+        nonlocal ack_count
+        with lock:
+            if msg.data > ack_count:
+                ack_count = msg.data
+            if ack_count >= len(EXPECTED_FEEDBACK):
+                ack_done.set()
+
+    node.create_subscription(Int32, action_name + "_fb_ack", on_ack, 10, callback_group=group)
 
     def execute(goal_handle):
         nonlocal done_count
@@ -38,7 +52,11 @@ def run_server(action_name: str, ready_file: str) -> None:
                 return res
             fb.sequence.append(fb.sequence[i] + fb.sequence[i - 1])
             goal_handle.publish_feedback(fb)
-            time.sleep(0.08 if goal_handle.request.order > 10 else 0.015)
+            if goal_handle.request.order > 10:
+                time.sleep(0.08)
+        if goal_handle.request.order <= 10:
+            # Wait until the client explicitly acknowledges all feedbacks before sending terminal status.
+            assert ack_done.wait(timeout=10.0), f"client acked {ack_count}/{len(EXPECTED_FEEDBACK)} feedbacks"
         goal_handle.succeed()
         res = Fibonacci.Result()
         res.sequence = list(fb.sequence)
@@ -51,7 +69,7 @@ def run_server(action_name: str, ready_file: str) -> None:
         Fibonacci,
         action_name,
         execute_callback=execute,
-        callback_group=ReentrantCallbackGroup(),
+        callback_group=group,
         goal_callback=lambda _: GoalResponse.ACCEPT,
         cancel_callback=lambda _: CancelResponse.ACCEPT,
     )
@@ -76,20 +94,46 @@ def run_server(action_name: str, ready_file: str) -> None:
 
 def run_client(action_name: str) -> None:
     node = rclpy.create_node("rv_rclpy_client")
+    ack_pub = node.create_publisher(Int32, action_name + "_fb_ack", 10)
     client = ActionClient(node, Fibonacci, action_name)
     assert client.wait_for_server(timeout_sec=15.0), "C# action server unavailable"
     fbs = []
+    fb_done = threading.Event()
+
+    def publish_ack(count: int) -> None:
+        msg = Int32()
+        msg.data = count
+        ack_pub.publish(msg)
+
+    def on_feedback(msg) -> None:
+        fbs.append(list(msg.feedback.sequence))
+        publish_ack(len(fbs))
+        if len(fbs) >= len(EXPECTED_FEEDBACK):
+            fb_done.set()
+
     goal = Fibonacci.Goal()
     goal.order = 5
-    fut = client.send_goal_async(goal, feedback_callback=lambda m: fbs.append(list(m.feedback.sequence)))
+    fut = client.send_goal_async(goal, feedback_callback=on_feedback)
     rclpy.spin_until_future_complete(node, fut, timeout_sec=15.0)
     gh = fut.result()
     assert gh is not None and gh.accepted, "goal rejected by C#"
     rfut = gh.get_result_async()
-    rclpy.spin_until_future_complete(node, rfut, timeout_sec=15.0)
+    result_deadline = time.monotonic() + 15.0
+    last_ack = 0.0
+    while not rfut.done() and time.monotonic() < result_deadline:
+        rclpy.spin_once(node, timeout_sec=0.05)
+        if fb_done.is_set() and (time.monotonic() - last_ack) >= 0.1:
+            publish_ack(len(fbs))
+            last_ack = time.monotonic()
+    assert rfut.done(), "timed out waiting for result"
     rr = rfut.result()
     assert rr.status == GoalStatus.STATUS_SUCCEEDED, f"bad status {rr.status}"
     assert list(rr.result.sequence) == EXPECTED_RESULT, f"bad seq {list(rr.result.sequence)}"
+    # Validate feedback completion independently from the result future.
+    fb_deadline = time.monotonic() + 5.0
+    while not fb_done.is_set() and time.monotonic() < fb_deadline:
+        rclpy.spin_once(node, timeout_sec=0.05)
+    assert fb_done.is_set(), f"timed out waiting for feedbacks ({len(fbs)}/{len(EXPECTED_FEEDBACK)})"
     assert fbs == EXPECTED_FEEDBACK, f"bad feedbacks {fbs}"
     print("RCLPY_CLIENT_CS_SERVER_ROUNDTRIP_PASS", flush=True)
 
