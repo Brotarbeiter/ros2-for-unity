@@ -179,6 +179,10 @@ internal class PostInstall : IPostprocessBuildWithReport
 
     private static void CopyDirectoryExcludingMeta(string sourceDir, string destinationDir, string targetNativeDir, HashSet<string> writtenFiles)
     {
+        if (HasReparsePointInPath(targetNativeDir, destinationDir))
+        {
+            throw new BuildFailedException("Refusing to create or write fallback share directory through symbolic link or junction: " + destinationDir);
+        }
         Directory.CreateDirectory(destinationDir);
         string baseRoot = Path.GetFullPath(targetNativeDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
@@ -208,6 +212,10 @@ internal class PostInstall : IPostprocessBuildWithReport
 
     private static void RemoveStaleFallbackFiles(string targetNativeDir, string receiptPath, HashSet<string> writtenFiles)
     {
+        if (HasReparsePointInPath(targetNativeDir, receiptPath))
+        {
+            throw new BuildFailedException("Refusing to access fallback receipt through symbolic link or junction: " + receiptPath);
+        }
         if (!File.Exists(receiptPath))
         {
             return;
@@ -259,6 +267,10 @@ internal class PostInstall : IPostprocessBuildWithReport
         }
 
         string receiptPath = Path.Combine(targetNativeDir, FallbackReceiptFileName);
+        if (HasReparsePointInPath(targetNativeDir, receiptPath))
+        {
+            throw new BuildFailedException("Refusing to access fallback receipt through symbolic link or junction: " + receiptPath);
+        }
         var writtenFiles = new HashSet<string>(PathComparer);
         bool copiedAny = false;
         string sourceShare = Path.Combine(sourcePluginDir, "share");
@@ -284,6 +296,10 @@ internal class PostInstall : IPostprocessBuildWithReport
 
         // Remove only files recorded by the previous ROS2ForUnity fallback receipt so third-party share files survive.
         RemoveStaleFallbackFiles(targetNativeDir, receiptPath, writtenFiles);
+        if (HasReparsePointInPath(targetNativeDir, receiptPath))
+        {
+            throw new BuildFailedException("Refusing to access fallback receipt through symbolic link or junction: " + receiptPath);
+        }
         if (writtenFiles.Count > 0)
         {
             Directory.CreateDirectory(targetNativeDir);
