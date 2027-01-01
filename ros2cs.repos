@@ -29,10 +29,10 @@
 # - Updated the pin to ros2cs main (f4e231dc), including Windows exact PATH search, entity cleanup hardening, modular layout, and the rosidl_generator_cs parallel build race fix.
 # - Updated the pin to ros2cs v1.2.0 (f8c767a3), ordering ros2cs_core after workspace message packages collected by STANDALONE_BUILD=ON.
 # - Updated the pin to ros2cs main (12320a39), adding compile-time ABI layout checks for ros2cs_native (PR #64).
-# - Pinned candidate ros2cs feat/ros2-actions (c1bac5d8) adding ROS 2 action code generation, ActionClient, and ActionServer.
+# - Pinned candidate ros2cs feat/ros2-actions (c2cbb2ad) adding ROS 2 action code generation, ActionClient, and ActionServer.
 #
 repositories:
   src/ros2cs/:
     type: git
     url:     https://github.com/Brotarbeiter/ros2cs.git
-    version: c1bac5d8eb3c121a3eed44d727ad69d4d009b5c6
+    version: c2cbb2ad50dfb4d1241d3411a3c1940391de0a22
