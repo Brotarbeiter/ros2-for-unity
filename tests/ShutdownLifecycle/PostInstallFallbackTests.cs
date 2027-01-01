@@ -96,6 +96,9 @@ internal static partial class Program
             Check(!ROS2ForUnity.HasUsableShareSentinel(zenohShare, "rmw_zenoh_cpp"),
                 "Zenoh share missing router config accepted");
             File.WriteAllText(Path.Combine(zenohShare, "rmw_zenoh_cpp", "config", "DEFAULT_RMW_ZENOH_ROUTER_CONFIG.json5"), "{}");
+            Check(!ROS2ForUnity.HasUsableShareSentinel(zenohShare, "rmw_zenoh_cpp"),
+                "Zenoh share missing packages/rmw_zenoh_cpp index accepted");
+            File.WriteAllText(Path.Combine(zenohShare, "ament_index", "resource_index", "packages", "rmw_zenoh_cpp"), "ok");
             Check(ROS2ForUnity.HasUsableShareSentinel(zenohShare, "rmw_zenoh_cpp"),
                 "Complete Zenoh share sentinel rejected");
 

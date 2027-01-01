@@ -98,7 +98,8 @@ internal partial class ROS2ForUnity
             && !File.Exists(Path.Combine(shareDir, "ament_index", "resource_index", "packages", "rmw_cyclonedds_cpp")))
             return false;
         return !String.Equals(rmw, "rmw_zenoh_cpp", StringComparison.Ordinal)
-            || (File.Exists(Path.Combine(shareDir, "rmw_zenoh_cpp", "config", "DEFAULT_RMW_ZENOH_SESSION_CONFIG.json5"))
+            || (File.Exists(Path.Combine(shareDir, "ament_index", "resource_index", "packages", "rmw_zenoh_cpp"))
+                && File.Exists(Path.Combine(shareDir, "rmw_zenoh_cpp", "config", "DEFAULT_RMW_ZENOH_SESSION_CONFIG.json5"))
                 && File.Exists(Path.Combine(shareDir, "rmw_zenoh_cpp", "config", "DEFAULT_RMW_ZENOH_ROUTER_CONFIG.json5")));
     }
 
