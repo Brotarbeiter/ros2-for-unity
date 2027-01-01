@@ -125,3 +125,5 @@ with open(out_path, "w", encoding="utf-8") as f:
     )
 node.destroy_node()
 rclpy.shutdown()
+if stale_gid_seen:
+    sys.exit(1)

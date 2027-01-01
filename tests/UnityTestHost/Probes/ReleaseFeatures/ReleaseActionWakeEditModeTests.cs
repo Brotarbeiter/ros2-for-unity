@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using example_interfaces.action;
@@ -19,6 +20,22 @@ public class ReleaseActionWakeEditModeTests
     {
         new[] { 0, 1, 1 }, new[] { 0, 1, 1, 2 }, new[] { 0, 1, 1, 2, 3 }
     };
+
+    private ROS2UnityCore core;
+
+    [SetUp]
+    public void SetUp()
+    {
+        core = new ROS2UnityCore();
+        Assert.That(core.Ok(), Is.True, "ROS2UnityCore failed to initialize");
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        core?.DestroyNow();
+        core = null;
+    }
 
     private static void WaitUntil(Func<bool> predicate, string what, int timeoutMs = 15000)
     {
@@ -41,27 +58,18 @@ public class ReleaseActionWakeEditModeTests
     [Test]
     public void Ros2NodeActionSyncAsyncAndCancel()
     {
-        var core = new ROS2UnityCore();
-        Assert.That(core.Ok(), Is.True);
+        string suffix = Guid.NewGuid().ToString("N");
+        var serverNode = core.CreateNode("rv_em_srv_" + suffix);
+        var clientNode = core.CreateNode("rv_em_cli_" + suffix);
         try
         {
-            string suffix = Guid.NewGuid().ToString("N");
-            var serverNode = core.CreateNode("rv_em_srv_" + suffix);
-            var clientNode = core.CreateNode("rv_em_cli_" + suffix);
-            try
-            {
-                RunSyncFibonacci(serverNode, clientNode, "/rv_em_sync_" + suffix);
-                RunAsyncAndCancelFibonacci(serverNode, clientNode, "/rv_em_async_" + suffix);
-            }
-            finally
-            {
-                core.RemoveNode(clientNode);
-                core.RemoveNode(serverNode);
-            }
+            RunSyncFibonacci(serverNode, clientNode, "/rv_em_sync_" + suffix);
+            RunAsyncAndCancelFibonacci(serverNode, clientNode, "/rv_em_async_" + suffix);
         }
         finally
         {
-            core.DestroyNow();
+            core.RemoveNode(clientNode);
+            core.RemoveNode(serverNode);
         }
     }
 
@@ -223,44 +231,35 @@ public class ReleaseActionWakeEditModeTests
     [Test]
     public void WakeSpinInterruptsWaitPromptly()
     {
-        var core = new ROS2UnityCore();
-        Assert.That(core.Ok(), Is.True);
+        PropertyInfo spinActiveProp = typeof(Ros2cs).GetProperty(
+            "IsSpinActiveForTests", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.That(spinActiveProp, Is.Not.Null, "Ros2cs.IsSpinActiveForTests property not found");
+
+        using var node = Ros2cs.CreateNode("rv_wake_node_" + Guid.NewGuid().ToString("N"));
+        node.CreateSubscription<std_msgs.msg.String>("/rv_wake_" + Guid.NewGuid().ToString("N"), _ => { });
+        // Warm up lazy native wait-set initialization before starting the blocking wait.
+        Ros2cs.SpinOnce(node, 0.05);
+        var spinTask = Task.Run(() => Ros2cs.SpinOnce(node, 5.0));
         try
         {
-            using var node = Ros2cs.CreateNode("rv_wake_node_" + Guid.NewGuid().ToString("N"));
-            node.CreateSubscription<std_msgs.msg.String>("/rv_wake_" + Guid.NewGuid().ToString("N"), _ => { });
-            // Warm up lazy native wait-set initialization before starting the blocking wait.
-            Ros2cs.SpinOnce(node, 0.05);
-            using var enteringSpin = new ManualResetEventSlim(false);
-            var spinTask = Task.Run(() =>
-            {
-                enteringSpin.Set();
-                return Ros2cs.SpinOnce(node, 5.0);
-            });
-            try
-            {
-                Assert.That(enteringSpin.Wait(TimeSpan.FromSeconds(5)), Is.True, "spin worker did not start");
-                Thread.Sleep(250);
-                Assert.That(spinTask.IsCompleted, Is.False, "SpinOnce returned before WakeSpin was called");
-                var sw = Stopwatch.StartNew();
-                Ros2cs.WakeSpin();
-                Assert.That(spinTask.Wait(TimeSpan.FromMilliseconds(2000)), Is.True, "WakeSpin did not interrupt SpinOnce promptly");
-                sw.Stop();
-                Assert.That(spinTask.Result, Is.True);
-                Assert.That(sw.ElapsedMilliseconds, Is.LessThan(2000), "WakeSpin took " + sw.ElapsedMilliseconds + "ms");
-            }
-            finally
-            {
-                if (!spinTask.IsCompleted)
-                {
-                    Ros2cs.WakeSpin();
-                    spinTask.Wait(TimeSpan.FromSeconds(2));
-                }
-            }
+            Assert.That(
+                SpinWait.SpinUntil(() => (bool)spinActiveProp.GetValue(null), TimeSpan.FromSeconds(5)),
+                Is.True, "SpinOnce did not enter active wait");
+            Assert.That(spinTask.IsCompleted, Is.False, "SpinOnce returned before WakeSpin was called");
+            var sw = Stopwatch.StartNew();
+            Ros2cs.WakeSpin();
+            Assert.That(spinTask.Wait(TimeSpan.FromMilliseconds(2000)), Is.True, "WakeSpin did not interrupt SpinOnce promptly");
+            sw.Stop();
+            Assert.That(spinTask.Result, Is.True);
+            Assert.That(sw.ElapsedMilliseconds, Is.LessThan(2000), "WakeSpin took " + sw.ElapsedMilliseconds + "ms");
         }
         finally
         {
-            core.DestroyNow();
+            if (!spinTask.IsCompleted)
+            {
+                Ros2cs.WakeSpin();
+                spinTask.Wait(TimeSpan.FromSeconds(2));
+            }
         }
     }
 }
