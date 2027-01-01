@@ -29,10 +29,10 @@
 # - Updated the pin to ros2cs main (f4e231dc), including Windows exact PATH search, entity cleanup hardening, modular layout, and the rosidl_generator_cs parallel build race fix.
 # - Updated the pin to ros2cs v1.2.0 (f8c767a3), ordering ros2cs_core after workspace message packages collected by STANDALONE_BUILD=ON.
 # - Updated the pin to ros2cs main (12320a39), adding compile-time ABI layout checks for ros2cs_native (PR #64).
-# - Updated the pin to ros2cs main (010afa9d), adding ROS 2 action support (PR #65), fixed-size array setters with validation and WStrings tests (PR #66), and internal GuardCondition + WakeSpin/shutdown interruption (PR #67).
+# - Updated the pin to ros2cs v1.3.0-rc.1 (99f93664), carrying ROS 2 action support (PR #65), fixed-size array setters with validation and WStrings tests (PR #66), internal GuardCondition + WakeSpin/shutdown interruption (PR #67), and v1.3.0-rc.1 release docs (PR #68).
 #
 repositories:
   src/ros2cs/:
     type: git
     url:     https://github.com/Brotarbeiter/ros2cs.git
-    version: 010afa9d43eeb6dca13407c4ee54ee66d8514f67
+    version: 99f93664319354030bc5d814cd9a7df0c6238d85
