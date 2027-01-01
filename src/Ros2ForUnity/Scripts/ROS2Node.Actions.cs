@@ -64,7 +64,7 @@ public partial class ROS2Node
             liveNode => RequireActionNode(liveNode).RemoveActionClient(actionClient)));
     }
 
-    /// <inheritdoc cref="IActionNode.CreateActionServer{TAction, TGoal, TResult, TFeedback}"/>
+    /// <inheritdoc cref="IActionNode.CreateActionServer{TAction, TGoal, TResult, TFeedback}(string, Func{ActionUuid, TGoal, ActionGoalResponse}, Action{ServerGoalHandle{TAction, TGoal, TResult, TFeedback}}, Func{ServerGoalHandle{TAction, TGoal, TResult, TFeedback}, ActionCancelResponse}, TimeSpan?, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile)"/>
     public ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
         string actionName,
         Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
@@ -96,7 +96,7 @@ public partial class ROS2Node
                 statusTopicQos));
     }
 
-    /// <inheritdoc cref="IActionNode.CreateActionServer{TAction, TGoal, TResult, TFeedback}(string, Func{ActionUuid, TGoal, ActionGoalResponse}, Func{ServerGoalHandle{TAction, TGoal, TResult, TFeedback>, Task}, Func{ServerGoalHandle{TAction, TGoal, TResult, TFeedback>, ActionCancelResponse}, TimeSpan?, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile)"/>
+    /// <inheritdoc cref="IActionNode.CreateActionServer{TAction, TGoal, TResult, TFeedback}(string, Func{ActionUuid, TGoal, ActionGoalResponse}, Func{ServerGoalHandle{TAction, TGoal, TResult, TFeedback}, Task}, Func{ServerGoalHandle{TAction, TGoal, TResult, TFeedback}, ActionCancelResponse}, TimeSpan?, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile)"/>
     public ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
         string actionName,
         Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
