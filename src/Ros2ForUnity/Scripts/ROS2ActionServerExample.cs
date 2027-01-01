@@ -90,12 +90,13 @@ public class ROS2ActionServerExample : MonoBehaviour
 
         for (int i = 1; i < order; i++)
         {
+            if (!goalHandle.IsActive)
+            {
+                return;
+            }
             if (goalHandle.IsCancelRequested)
             {
-                using (var canceledResult = new Fibonacci_Result { Sequence = sequence.ToArray() })
-                {
-                    goalHandle.Canceled(canceledResult);
-                }
+                FinishCanceled(goalHandle, sequence);
                 return;
             }
 
@@ -108,12 +109,36 @@ public class ROS2ActionServerExample : MonoBehaviour
             if (delayMs > 0)
             {
                 await Task.Delay(delayMs).ConfigureAwait(false);
+                if (!goalHandle.IsActive)
+                {
+                    return;
+                }
             }
+        }
+
+        if (!goalHandle.IsActive)
+        {
+            return;
+        }
+        if (goalHandle.IsCancelRequested)
+        {
+            FinishCanceled(goalHandle, sequence);
+            return;
         }
 
         using (var result = new Fibonacci_Result { Sequence = sequence.ToArray() })
         {
             goalHandle.Succeed(result);
+        }
+    }
+
+    private static void FinishCanceled(
+        ServerGoalHandle<Fibonacci, Fibonacci_Goal, Fibonacci_Result, Fibonacci_Feedback> goalHandle,
+        List<int> sequence)
+    {
+        using (var canceledResult = new Fibonacci_Result { Sequence = sequence.ToArray() })
+        {
+            goalHandle.Canceled(canceledResult);
         }
     }
 

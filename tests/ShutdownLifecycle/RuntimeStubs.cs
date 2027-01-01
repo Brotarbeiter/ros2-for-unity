@@ -83,7 +83,15 @@ namespace ROS2
     public readonly struct ActionUuid { }
     public enum ActionGoalResponse { Reject, AcceptAndExecute }
     public enum ActionCancelResponse { Reject, Accept }
-    public class ServerGoalHandle<TAction, TGoal, TResult, TFeedback> { }
+    public class ServerGoalHandle<TAction, TGoal, TResult, TFeedback>
+    {
+        public virtual TGoal Goal { get; set; }
+        public virtual bool IsActive { get; set; } = true;
+        public virtual bool IsCancelRequested { get; set; }
+        public virtual void PublishFeedback(TFeedback feedback) { }
+        public virtual void Succeed(TResult result) { }
+        public virtual void Canceled(TResult result) { }
+    }
     public class ActionClient<TAction, TGoal, TResult, TFeedback> : IActionClientBase { }
     public class ActionServer<TAction, TGoal, TResult, TFeedback> : IActionServerBase { }
     public class Publisher<T> { }
@@ -325,7 +333,14 @@ namespace ROS2
 namespace UnityEngine
 {
 #if TEST_UNITY_COMPONENT
-    public class MonoBehaviour { }
+    public class MonoBehaviour
+    {
+        protected T GetComponent<T>() where T : class => null;
+    }
+    internal static class Mathf
+    {
+        internal static int Max(int a, int b) => Math.Max(a, b);
+    }
     internal sealed class DefaultExecutionOrderAttribute(int order) : Attribute { }
     internal sealed class DisallowMultipleComponentAttribute : Attribute { }
 #endif

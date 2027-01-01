@@ -11,6 +11,7 @@
     <Compile Include="../../src/Ros2ForUnity/Scripts/ROS2UnityComponent.cs" Link="ROS2UnityComponent.cs" />
     <Compile Include="../../src/Ros2ForUnity/Scripts/ROS2UnityComponent.Executor.cs" Link="ROS2UnityComponent.Executor.cs" />
     <Compile Include="../../src/Ros2ForUnity/Scripts/ROS2UnityComponent.Shutdown.cs" Link="ROS2UnityComponent.Shutdown.cs" />
+    <Compile Include="../../src/Ros2ForUnity/Scripts/ROS2ActionServerExample.cs" Link="ROS2ActionServerExample.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../src/Ros2ForUnity/Scripts/ROS2ForUnity.cs" Link="ROS2ForUnity.cs" />

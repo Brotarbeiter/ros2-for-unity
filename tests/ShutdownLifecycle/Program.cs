@@ -29,7 +29,11 @@ internal static partial class Program
                 ComponentReleasesNodeDisposedAfterPublication,
                 ComponentBacksOffSpinGateTimeoutPerSpin,
                 ComponentRollsBackNativeNodeWhenClockCreationThrows,
-                ComponentDetachClearsAndRejectsDeferredParticipantRemovals];
+                ComponentDetachClearsAndRejectsDeferredParticipantRemovals,
+                ActionServerExampleCancelsAfterFinalFeedbackDelay,
+                ActionServerExampleStopsAfterDeactivationDuringDelay,
+                ActionServerExampleStopsBeforeFeedbackWhenInactive,
+                ActionServerExampleRespectsZeroLoopCancellation];
 #else
             Action[] tests = args.Length == 0
                 ? [CoreRejectsNodeDisposedDuringCreation, CoreRejectsNodeDisposedBeforePublication,
