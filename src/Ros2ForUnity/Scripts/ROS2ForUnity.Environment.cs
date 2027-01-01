@@ -71,10 +71,34 @@ internal partial class ROS2ForUnity
         pathConfigured = true;
     }
 
-    internal static bool HasUsableShareSentinel(string shareDir)
+    private static bool IsSafeRmwPackageName(string name)
     {
-        return !String.IsNullOrEmpty(shareDir)
-            && File.Exists(Path.Combine(shareDir, "ament_index", "resource_index", "packages", "rmw_implementation"));
+        if (String.IsNullOrEmpty(name)) return false;
+        foreach (char ch in name)
+        {
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_'))
+                return false;
+        }
+        return true;
+    }
+
+    internal static bool HasUsableShareSentinel(string shareDir, string rmwImplementation = null)
+    {
+        if (String.IsNullOrEmpty(shareDir)
+            || !File.Exists(Path.Combine(shareDir, "ament_index", "resource_index", "packages", "rmw_implementation")))
+            return false;
+        string rmw = String.IsNullOrWhiteSpace(rmwImplementation)
+            ? Environment.GetEnvironmentVariable("RMW_IMPLEMENTATION")
+            : rmwImplementation;
+        rmw = String.IsNullOrWhiteSpace(rmw) ? "rmw_fastrtps_cpp" : rmw.Trim();
+        if (!IsSafeRmwPackageName(rmw)
+            || !File.Exists(Path.Combine(shareDir, "ament_index", "resource_index", "rmw_typesupport", rmw)))
+            return false;
+        if (String.Equals(rmw, "rmw_cyclonedds_cpp", StringComparison.Ordinal)
+            && !File.Exists(Path.Combine(shareDir, "ament_index", "resource_index", "packages", "rmw_cyclonedds_cpp")))
+            return false;
+        return !String.Equals(rmw, "rmw_zenoh_cpp", StringComparison.Ordinal)
+            || File.Exists(Path.Combine(shareDir, "rmw_zenoh_cpp", "config", "DEFAULT_RMW_ZENOH_SESSION_CONFIG.json5"));
     }
 
     private static void SetStandalonePrefixPath()

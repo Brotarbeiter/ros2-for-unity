@@ -174,15 +174,8 @@ internal static partial class Program
     {
         int calls = 0;
         using var removeNodeEntered = new ManualResetEventSlim();
-        using var releaseRemoveNode = new ManualResetEventSlim();
         Ros2cs.OnRemoveActionClient = _ => { Interlocked.Increment(ref calls); return true; };
         Ros2cs.OnRemoveActionServer = _ => { Interlocked.Increment(ref calls); return true; };
-        Ros2cs.NodeOutcome = _ =>
-        {
-            removeNodeEntered.Set();
-            releaseRemoveNode.Wait(TimeSpan.FromSeconds(5));
-            return NativeReleaseResult.Succeeded;
-        };
         try
         {
             using var core = new ROS2UnityCore();
@@ -192,37 +185,41 @@ internal static partial class Program
 
             using var clientStarted = new ManualResetEventSlim();
             using var serverStarted = new ManualResetEventSlim();
+            Thread clientThread = null;
+            Thread serverThread = null;
             System.Threading.Tasks.Task<bool> removeClientTask = null;
             System.Threading.Tasks.Task<bool> removeServerTask = null;
             Ros2cs.NodeOutcome = _ =>
             {
                 removeNodeEntered.Set();
-                removeClientTask = System.Threading.Tasks.Task.Run(() =>
+                var clientTcs = new System.Threading.Tasks.TaskCompletionSource<bool>(
+                    System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                var serverTcs = new System.Threading.Tasks.TaskCompletionSource<bool>(
+                    System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                removeClientTask = clientTcs.Task;
+                removeServerTask = serverTcs.Task;
+                clientThread = new Thread(() =>
                 {
                     clientStarted.Set();
-                    return node.RemoveActionClient(client);
-                });
-                removeServerTask = System.Threading.Tasks.Task.Run(() =>
+                    try { clientTcs.SetResult(node.RemoveActionClient(client)); }
+                    catch (Exception ex) { clientTcs.SetException(ex); }
+                }) { IsBackground = true };
+                serverThread = new Thread(() =>
                 {
                     serverStarted.Set();
-                    return node.RemoveActionServer(server);
-                });
-                clientStarted.Wait(TimeSpan.FromSeconds(5));
-                serverStarted.Wait(TimeSpan.FromSeconds(5));
-                Thread.Sleep(25);
-                releaseRemoveNode.Wait(TimeSpan.FromSeconds(5));
+                    try { serverTcs.SetResult(node.RemoveActionServer(server)); }
+                    catch (Exception ex) { serverTcs.SetException(ex); }
+                }) { IsBackground = true };
+                clientThread.Start();
+                serverThread.Start();
+                WaitFor(() => clientStarted.IsSet && serverStarted.IsSet, "Background action removal threads did not start");
+                WaitFor(() =>
+                    (clientThread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0
+                    && (serverThread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0,
+                    "Background action removal threads did not block on spinGate");
                 return NativeReleaseResult.Succeeded;
             };
-            // Release after the background removals have started while disposing is still true.
-            var releaseTask = System.Threading.Tasks.Task.Run(() =>
-            {
-                clientStarted.Wait(TimeSpan.FromSeconds(5));
-                serverStarted.Wait(TimeSpan.FromSeconds(5));
-                Thread.Sleep(30);
-                releaseRemoveNode.Set();
-            });
             Check(node.TryDispose(), "Node did not dispose cleanly during concurrent action removals");
-            releaseTask.GetAwaiter().GetResult();
             Check(removeNodeEntered.IsSet, "TryRemoveNode hook did not run");
             Check(!removeClientTask.GetAwaiter().GetResult(), "Concurrent RemoveActionClient did not return false");
             Check(!removeServerTask.GetAwaiter().GetResult(), "Concurrent RemoveActionServer did not return false");
@@ -230,7 +227,6 @@ internal static partial class Program
         }
         finally
         {
-            releaseRemoveNode.Set();
             Ros2cs.NodeOutcome = _ => NativeReleaseResult.Succeeded;
             Ros2cs.OnRemoveActionClient = _ => throw new NotSupportedException();
             Ros2cs.OnRemoveActionServer = _ => throw new NotSupportedException();

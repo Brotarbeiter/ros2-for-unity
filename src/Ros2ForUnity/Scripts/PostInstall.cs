@@ -80,20 +80,74 @@ internal class PostInstall : IPostprocessBuildWithReport
         FileUtil.CopyFileOrDirectory(source, destination);
     }
 
-    private static void CopyDirectoryExcludingMeta(string sourceDir, string destinationDir)
+    private const string FallbackReceiptFileName = ".ros2forunity-fallback-files.txt";
+
+    private static bool IsSafeChildPath(string rootDir, string candidatePath)
+    {
+        string normalizedRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        string normalizedCandidate = Path.GetFullPath(candidatePath);
+        return normalizedCandidate.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void CopyDirectoryExcludingMeta(string sourceDir, string destinationDir, string targetNativeDir, HashSet<string> writtenFiles)
     {
         Directory.CreateDirectory(destinationDir);
+        string baseRoot = Path.GetFullPath(targetNativeDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
         foreach (string file in Directory.GetFiles(sourceDir))
         {
             if (file.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
-            File.Copy(file, Path.Combine(destinationDir, Path.GetFileName(file)), true);
+            string destFile = Path.Combine(destinationDir, Path.GetFileName(file));
+            File.Copy(file, destFile, true);
+            string fullDest = Path.GetFullPath(destFile);
+            if (fullDest.StartsWith(baseRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                writtenFiles.Add(fullDest.Substring(baseRoot.Length));
+            }
         }
         foreach (string subDir in Directory.GetDirectories(sourceDir))
         {
-            CopyDirectoryExcludingMeta(subDir, Path.Combine(destinationDir, Path.GetFileName(subDir)));
+            CopyDirectoryExcludingMeta(subDir, Path.Combine(destinationDir, Path.GetFileName(subDir)), targetNativeDir, writtenFiles);
+        }
+    }
+
+    private static void RemoveStaleFallbackFiles(string targetNativeDir, string receiptPath, HashSet<string> writtenFiles)
+    {
+        if (!File.Exists(receiptPath))
+        {
+            return;
+        }
+        string shareRoot = Path.GetFullPath(Path.Combine(targetNativeDir, "share"));
+        foreach (string rawLine in File.ReadAllLines(receiptPath))
+        {
+            string rel = rawLine.Trim();
+            if (String.IsNullOrEmpty(rel) || writtenFiles.Contains(rel))
+            {
+                continue;
+            }
+            string stalePath = Path.Combine(targetNativeDir, rel);
+            if (!IsSafeChildPath(targetNativeDir, stalePath))
+            {
+                continue;
+            }
+            if (File.Exists(stalePath))
+            {
+                File.Delete(stalePath);
+            }
+            // Prune only now-empty directories strictly inside targetNativeDir/share.
+            string dir = Path.GetDirectoryName(stalePath);
+            while (!String.IsNullOrEmpty(dir)
+                && IsSafeChildPath(shareRoot, dir)
+                && Directory.Exists(dir)
+                && !Directory.EnumerateFileSystemEntries(dir).Any())
+            {
+                Directory.Delete(dir, false);
+                dir = Path.GetDirectoryName(dir);
+            }
         }
     }
 
@@ -107,21 +161,17 @@ internal class PostInstall : IPostprocessBuildWithReport
         if (Directory.Exists(streamingAssetsShare))
         {
             Debug.LogWarning(
-                "StreamingAssets share directory is incomplete (missing rmw_implementation index); syncing fallback from plugin directory: " +
+                "StreamingAssets share directory is incomplete; syncing fallback from plugin directory: " +
                 streamingAssetsShare);
         }
 
+        string receiptPath = Path.Combine(targetNativeDir, FallbackReceiptFileName);
+        var writtenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool copiedAny = false;
         string sourceShare = Path.Combine(sourcePluginDir, "share");
-        string destinationShare = Path.Combine(targetNativeDir, "share");
-        // Synchronize only ROS2ForUnity's fallback share directory so repeated builds remove stale entries.
-        if (Directory.Exists(destinationShare))
-        {
-            Directory.Delete(destinationShare, true);
-        }
         if (Directory.Exists(sourceShare))
         {
-            CopyDirectoryExcludingMeta(sourceShare, destinationShare);
+            CopyDirectoryExcludingMeta(sourceShare, Path.Combine(targetNativeDir, "share"), targetNativeDir, writtenFiles);
             copiedAny = true;
         }
 
@@ -131,11 +181,20 @@ internal class PostInstall : IPostprocessBuildWithReport
         {
             Directory.CreateDirectory(targetNativeDir);
             File.Copy(sourceManifest, targetManifest, true);
+            writtenFiles.Add("runtime-manifest.json");
             copiedAny = true;
         }
-        else if (File.Exists(targetManifest))
+
+        // Remove only files recorded by the previous ROS2ForUnity fallback receipt so third-party share files survive.
+        RemoveStaleFallbackFiles(targetNativeDir, receiptPath, writtenFiles);
+        if (writtenFiles.Count > 0)
         {
-            File.Delete(targetManifest);
+            Directory.CreateDirectory(targetNativeDir);
+            File.WriteAllLines(receiptPath, writtenFiles.OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
+        }
+        else if (File.Exists(receiptPath))
+        {
+            File.Delete(receiptPath);
         }
 
         return copiedAny;

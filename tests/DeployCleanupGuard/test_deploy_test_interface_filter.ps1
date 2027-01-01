@@ -184,17 +184,22 @@ try {
     Assert-File "$native\$neighborShim"
     Assert-File "$plugins\test_msgs_assembly.dll"
 
-    # Multi-prefix AMENT_PREFIX_PATH test: Fast DDS in underlay, Cyclone DDS in overlay, overlay wins on overlap.
-    $underlay = Join-Path $work "underlay"
-    $overlay = Join-Path $work "overlay"
+    # Multi-prefix AMENT_PREFIX_PATH test: Fast DDS in z_underlay, Cyclone DDS in a_overlay;
+    # a_overlay must win for both share files and same-named native runtime DLLs despite sorting earlier.
+    $underlay = Join-Path $work "z_underlay"
+    $overlay = Join-Path $work "a_overlay"
     New-FixtureFile "$underlay\share\$index\packages\rmw_implementation"
     [IO.File]::WriteAllText("$underlay\share\$index\packages\rmw_implementation", "underlay")
     New-FixtureFile "$underlay\share\$index\rmw_typesupport\rmw_fastrtps_cpp"
+    New-FixtureFile "$underlay\bin\class_loader.dll"
+    [IO.File]::WriteAllText("$underlay\bin\class_loader.dll", "underlay-dll")
     New-FixtureFile "$overlay\share\$index\packages\rmw_implementation"
     [IO.File]::WriteAllText("$overlay\share\$index\packages\rmw_implementation", "overlay")
     foreach ($idx in $cycloneIndexes) {
         New-FixtureFile "$overlay\share\$index\$idx\rmw_cyclonedds_cpp"
     }
+    New-FixtureFile "$overlay\bin\class_loader.dll"
+    [IO.File]::WriteAllText("$overlay\bin\class_loader.dll", "overlay-dll")
     $env:AMENT_PREFIX_PATH = "$overlay;$underlay"
     $env:ROS2_ROOT = $underlay
     $result = Invoke-Deploy $install
@@ -207,6 +212,9 @@ try {
         if ([IO.File]::ReadAllText("$share\$index\packages\rmw_implementation") -ne "overlay") {
             throw "Overlay prefix did not take precedence in '$share'."
         }
+    }
+    if ([IO.File]::ReadAllText("$native\class_loader.dll") -ne "overlay-dll") {
+        throw "Overlay native DLL did not take precedence over underlay DLL."
     }
     Write-Host "PASS ABI fixture deployment exclusion, multi-prefix share, and missing-index guard"
 } finally {

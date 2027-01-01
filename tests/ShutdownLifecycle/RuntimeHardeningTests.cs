@@ -276,14 +276,20 @@ internal static partial class Program
         {
             string sourcePlugins = Path.Combine(root, "source_plugins");
             string sourceIndex = Path.Combine(sourcePlugins, "share", "ament_index", "resource_index", "packages");
+            string sourceRmwTs = Path.Combine(sourcePlugins, "share", "ament_index", "resource_index", "rmw_typesupport");
             Directory.CreateDirectory(sourceIndex);
+            Directory.CreateDirectory(sourceRmwTs);
             File.WriteAllText(Path.Combine(sourceIndex, "rmw_implementation"), "ok");
             File.WriteAllText(Path.Combine(sourceIndex, "rmw_implementation.meta"), "skip");
+            File.WriteAllText(Path.Combine(sourceIndex, "removed_pkg"), "v1");
+            File.WriteAllText(Path.Combine(sourceRmwTs, "rmw_fastrtps_cpp"), "ok");
             File.WriteAllText(Path.Combine(sourcePlugins, "runtime-manifest.json"), "{}");
 
             string dataNoSa = Path.Combine(root, "player_no_sa_Data");
             string nativeNoSa = Path.Combine(dataNoSa, "Plugins");
-            Directory.CreateDirectory(nativeNoSa);
+            string thirdPartyFile = Path.Combine(nativeNoSa, "share", "third_party_plugin", "keep.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(thirdPartyFile));
+            File.WriteAllText(thirdPartyFile, "keep");
             Check(PostInstall.CopyShareFallbackIfNeeded(sourcePlugins, dataNoSa, nativeNoSa),
                 "Expected fallback copy when StreamingAssets/Ros2ForUnity/share is absent");
             Check(File.Exists(Path.Combine(nativeNoSa, "share", "ament_index", "resource_index", "packages", "rmw_implementation")),
@@ -296,9 +302,12 @@ internal static partial class Program
             string dataWithSa = Path.Combine(root, "player_with_sa_Data");
             string saShare = Path.Combine(dataWithSa, "StreamingAssets", "Ros2ForUnity", "share");
             string saIndex = Path.Combine(saShare, "ament_index", "resource_index", "packages");
+            string saRmwTs = Path.Combine(saShare, "ament_index", "resource_index", "rmw_typesupport");
             string nativeWithSa = Path.Combine(dataWithSa, "Plugins");
             Directory.CreateDirectory(saIndex);
+            Directory.CreateDirectory(saRmwTs);
             File.WriteAllText(Path.Combine(saIndex, "rmw_implementation"), "ok");
+            File.WriteAllText(Path.Combine(saRmwTs, "rmw_fastrtps_cpp"), "ok");
             Directory.CreateDirectory(nativeWithSa);
             Check(!PostInstall.CopyShareFallbackIfNeeded(sourcePlugins, dataWithSa, nativeWithSa),
                 "Expected fallback copy to skip when complete StreamingAssets/Ros2ForUnity/share exists");
@@ -307,22 +316,27 @@ internal static partial class Program
             Check(!File.Exists(Path.Combine(nativeWithSa, "runtime-manifest.json")),
                 "Fallback runtime-manifest.json should not be copied when complete StreamingAssets share exists");
 
+            // Sentinel present but rmw_typesupport missing must still trigger fallback.
             string dataIncompleteSa = Path.Combine(root, "player_incomplete_sa_Data");
-            Directory.CreateDirectory(Path.Combine(dataIncompleteSa, "StreamingAssets", "Ros2ForUnity", "share"));
+            string incompleteIdx = Path.Combine(dataIncompleteSa, "StreamingAssets", "Ros2ForUnity", "share", "ament_index", "resource_index", "packages");
+            Directory.CreateDirectory(incompleteIdx);
+            File.WriteAllText(Path.Combine(incompleteIdx, "rmw_implementation"), "ok");
             string nativeIncompleteSa = Path.Combine(dataIncompleteSa, "Plugins");
             Directory.CreateDirectory(nativeIncompleteSa);
             Check(PostInstall.CopyShareFallbackIfNeeded(sourcePlugins, dataIncompleteSa, nativeIncompleteSa),
-                "Expected fallback copy when StreamingAssets/Ros2ForUnity/share is incomplete");
-            Check(File.Exists(Path.Combine(nativeIncompleteSa, "share", "ament_index", "resource_index", "packages", "rmw_implementation")),
-                "Fallback share was not copied for incomplete StreamingAssets");
+                "Expected fallback copy when StreamingAssets lacks rmw_typesupport index");
+            Check(File.Exists(Path.Combine(nativeIncompleteSa, "share", "ament_index", "resource_index", "rmw_typesupport", "rmw_fastrtps_cpp")),
+                "Fallback share was not copied for StreamingAssets missing rmw_typesupport");
 
-            // Repeated fallback build removes stale share files, overwrites manifest, and deletes removed manifest.
-            string staleFile = Path.Combine(nativeNoSa, "share", "ament_index", "resource_index", "packages", "removed_pkg");
-            File.WriteAllText(staleFile, "stale");
+            // Repeated fallback build removes stale ROS2ForUnity files, preserves third-party files, and syncs manifest.
+            File.Delete(Path.Combine(sourceIndex, "removed_pkg"));
             File.WriteAllText(Path.Combine(sourcePlugins, "runtime-manifest.json"), "{\"v\":2}");
             Check(PostInstall.CopyShareFallbackIfNeeded(sourcePlugins, dataNoSa, nativeNoSa),
                 "Expected repeated fallback sync to succeed");
-            Check(!File.Exists(staleFile), "Repeated fallback build retained stale share file");
+            Check(!File.Exists(Path.Combine(nativeNoSa, "share", "ament_index", "resource_index", "packages", "removed_pkg")),
+                "Repeated fallback build retained stale ROS2ForUnity share file");
+            Check(File.Exists(thirdPartyFile) && File.ReadAllText(thirdPartyFile) == "keep",
+                "Repeated fallback build deleted unrelated third-party plugin share file");
             Check(File.ReadAllText(Path.Combine(nativeNoSa, "runtime-manifest.json")) == "{\"v\":2}",
                 "Repeated fallback build did not overwrite runtime-manifest.json");
             File.Delete(Path.Combine(sourcePlugins, "runtime-manifest.json"));
@@ -331,10 +345,14 @@ internal static partial class Program
             Check(!File.Exists(Path.Combine(nativeNoSa, "runtime-manifest.json")),
                 "Repeated fallback build retained stale runtime-manifest.json");
 
-            // Runtime sentinel prefers complete plugin fallback over incomplete StreamingAssets share.
-            Check(ROS2ForUnity.HasUsableShareSentinel(saShare), "Complete StreamingAssets share sentinel rejected");
-            Check(!ROS2ForUnity.HasUsableShareSentinel(Path.Combine(dataIncompleteSa, "StreamingAssets", "Ros2ForUnity", "share")),
-                "Incomplete StreamingAssets share sentinel accepted");
+            // Runtime sentinel validates RMW-specific typesupport and config resources.
+            Check(ROS2ForUnity.HasUsableShareSentinel(saShare, "rmw_fastrtps_cpp"), "Complete Fast DDS share sentinel rejected");
+            Check(!ROS2ForUnity.HasUsableShareSentinel(Path.Combine(dataIncompleteSa, "StreamingAssets", "Ros2ForUnity", "share"), "rmw_fastrtps_cpp"),
+                "Incomplete StreamingAssets share missing typesupport accepted");
+            Check(!ROS2ForUnity.HasUsableShareSentinel(saShare, "rmw_cyclonedds_cpp"),
+                "Share missing rmw_cyclonedds_cpp resources accepted");
+            Check(!ROS2ForUnity.HasUsableShareSentinel(saShare, "rmw_zenoh_cpp"),
+                "Share missing rmw_zenoh_cpp config accepted");
         }
         finally
         {

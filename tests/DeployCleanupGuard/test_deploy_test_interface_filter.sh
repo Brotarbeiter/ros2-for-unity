@@ -127,15 +127,18 @@ env -u AMENT_PREFIX_PATH -u CMAKE_PREFIX_PATH -u ROS_DISTRO -u LD_LIBRARY_PATH R
 assert_file "$native/$neighbor_shim"
 assert_file "$plugins/test_msgs_assembly.dll"
 
-# Multi-prefix AMENT_PREFIX_PATH test: Fast DDS in underlay, Cyclone DDS in overlay, overlay wins on overlap.
-underlay="$work/underlay"
-overlay="$work/overlay"
-mkdir -p "$underlay/share/$index"/{packages,rmw_typesupport} \
-  "$overlay/share/$index"/{packages,package_run_dependencies,parent_prefix_path,rmw_output_patterns,rmw_typesupport,rmw_typesupport_c,rmw_typesupport_cpp}
+# Multi-prefix AMENT_PREFIX_PATH test: Fast DDS in z_underlay, Cyclone DDS in a_overlay;
+# a_overlay must win for both share files and same-named native runtime libraries despite sorting earlier.
+underlay="$work/z_underlay"
+overlay="$work/a_overlay"
+mkdir -p "$underlay/share/$index"/{packages,rmw_typesupport} "$underlay/lib" \
+  "$overlay/share/$index"/{packages,package_run_dependencies,parent_prefix_path,rmw_output_patterns,rmw_typesupport,rmw_typesupport_c,rmw_typesupport_cpp} "$overlay/lib"
 printf 'underlay' > "$underlay/share/$index/packages/rmw_implementation"
 touch "$underlay/share/$index/rmw_typesupport/rmw_fastrtps_cpp"
+printf 'underlay-lib' > "$underlay/lib/libclass_loader.so"
 printf 'overlay' > "$overlay/share/$index/packages/rmw_implementation"
 touch "$overlay/share/$index"/{packages,package_run_dependencies,parent_prefix_path,rmw_output_patterns,rmw_typesupport,rmw_typesupport_c,rmw_typesupport_cpp}/rmw_cyclonedds_cpp
+printf 'overlay-lib' > "$overlay/lib/libclass_loader.so"
 env -u CMAKE_PREFIX_PATH -u ROS_DISTRO -u LD_LIBRARY_PATH \
   AMENT_PREFIX_PATH="$overlay:$underlay" ROS2_ROOT="$underlay" \
   "$fake_repo/deploy_unity_plugins.sh" "$plugins" "$install"
@@ -149,6 +152,10 @@ for share in "$native/share" "$streaming_share"; do
     failed=1
   fi
 done
+if [[ "$(cat "$native/libclass_loader.so")" != "overlay-lib" ]]; then
+  echo "FAIL overlay native library did not take precedence over lexicographically later underlay" >&2
+  failed=1
+fi
 
 # Negative Cyclone checks: versioned-only .so.1, missing libddsc, and missing Cyclone index must fail.
 cyclone_ver_only="$work/cyclone_ver_only"
