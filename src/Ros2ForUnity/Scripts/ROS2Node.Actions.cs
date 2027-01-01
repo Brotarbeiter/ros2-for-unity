@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System;
+using System.Threading.Tasks;
 
 namespace ROS2
 {
@@ -68,6 +69,38 @@ public partial class ROS2Node
         string actionName,
         Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
         Action<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>> executeCallback,
+        Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, ActionCancelResponse> cancelCallback = null,
+        TimeSpan? resultTimeout = null,
+        QualityOfServiceProfile goalServiceQos = null,
+        QualityOfServiceProfile resultServiceQos = null,
+        QualityOfServiceProfile cancelServiceQos = null,
+        QualityOfServiceProfile feedbackTopicQos = null,
+        QualityOfServiceProfile statusTopicQos = null)
+        where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
+        where TGoal : Message, new()
+        where TResult : Message, new()
+        where TFeedback : Message, new()
+    {
+        return WithLiveNode(
+            "create action server",
+            liveNode => RequireActionNode(liveNode).CreateActionServer<TAction, TGoal, TResult, TFeedback>(
+                actionName,
+                goalCallback,
+                executeCallback,
+                cancelCallback,
+                resultTimeout,
+                goalServiceQos,
+                resultServiceQos,
+                cancelServiceQos,
+                feedbackTopicQos,
+                statusTopicQos));
+    }
+
+    /// <inheritdoc cref="IActionNode.CreateActionServer{TAction, TGoal, TResult, TFeedback}(string, Func{ActionUuid, TGoal, ActionGoalResponse}, Func{ServerGoalHandle{TAction, TGoal, TResult, TFeedback>, Task}, Func{ServerGoalHandle{TAction, TGoal, TResult, TFeedback>, ActionCancelResponse}, TimeSpan?, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile, QualityOfServiceProfile)"/>
+    public ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
+        string actionName,
+        Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
+        Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, Task> executeCallback,
         Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, ActionCancelResponse> cancelCallback = null,
         TimeSpan? resultTimeout = null,
         QualityOfServiceProfile goalServiceQos = null,

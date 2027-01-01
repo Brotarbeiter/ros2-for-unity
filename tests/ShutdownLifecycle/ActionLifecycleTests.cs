@@ -48,8 +48,13 @@ internal static partial class Program
                 "/fib",
                 (_, _) => ActionGoalResponse.AcceptAndExecute,
                 _ => { });
+            var createdAsyncServer = node.CreateActionServer<StubAction, Message, Message, Message>(
+                "/fib_async",
+                (_, _) => ActionGoalResponse.AcceptAndExecute,
+                async _ => { await System.Threading.Tasks.Task.CompletedTask; });
             Check(ReferenceEquals(createdClient, stubClient), "CreateActionClient returned wrong instance");
             Check(ReferenceEquals(createdServer, stubServer), "CreateActionServer returned wrong instance");
+            Check(ReferenceEquals(createdAsyncServer, stubServer), "Async CreateActionServer returned wrong instance");
 
             Check(spinEntered.Wait(waitTimeout), "Blocked spin did not start");
             var watch = Stopwatch.StartNew();
@@ -91,6 +96,10 @@ internal static partial class Program
             "/fib",
             (_, _) => ActionGoalResponse.Reject,
             _ => { }));
+        CheckThrowsNotSupported(() => node.CreateActionServer<StubAction, Message, Message, Message>(
+            "/fib_async",
+            (_, _) => ActionGoalResponse.Reject,
+            async _ => { await System.Threading.Tasks.Task.CompletedTask; }));
         CheckThrowsNotSupported(() => node.RemoveActionClient(new ActionClient<StubAction, Message, Message, Message>()));
         CheckThrowsNotSupported(() => node.RemoveActionServer(new ActionServer<StubAction, Message, Message, Message>()));
         node.node = new Ros2cs.NativeNode();

@@ -57,6 +57,22 @@ namespace ROS2
             where TResult : Message, new()
             where TFeedback : Message, new();
 
+        ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
+            string actionName,
+            Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
+            Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, System.Threading.Tasks.Task> executeCallback,
+            Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, ActionCancelResponse> cancelCallback = null,
+            TimeSpan? resultTimeout = null,
+            QualityOfServiceProfile goalServiceQos = null,
+            QualityOfServiceProfile resultServiceQos = null,
+            QualityOfServiceProfile cancelServiceQos = null,
+            QualityOfServiceProfile feedbackTopicQos = null,
+            QualityOfServiceProfile statusTopicQos = null)
+            where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
+            where TGoal : Message, new()
+            where TResult : Message, new()
+            where TFeedback : Message, new();
+
         bool RemoveActionClient(IActionClientBase actionClient);
         bool RemoveActionServer(IActionServerBase actionServer);
     }
@@ -125,6 +141,22 @@ namespace ROS2
                 string actionName,
                 Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
                 Action<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>> executeCallback,
+                Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, ActionCancelResponse> cancelCallback = null,
+                TimeSpan? resultTimeout = null,
+                QualityOfServiceProfile goalServiceQos = null,
+                QualityOfServiceProfile resultServiceQos = null,
+                QualityOfServiceProfile cancelServiceQos = null,
+                QualityOfServiceProfile feedbackTopicQos = null,
+                QualityOfServiceProfile statusTopicQos = null)
+                where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
+                where TGoal : Message, new()
+                where TResult : Message, new()
+                where TFeedback : Message, new() => OnCreateActionServer(actionName) as ActionServer<TAction, TGoal, TResult, TFeedback>;
+
+            public ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
+                string actionName,
+                Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
+                Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, System.Threading.Tasks.Task> executeCallback,
                 Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, ActionCancelResponse> cancelCallback = null,
                 TimeSpan? resultTimeout = null,
                 QualityOfServiceProfile goalServiceQos = null,
