@@ -65,7 +65,7 @@ namespace ROS2
     public class MessageWithHeader : Message { }
     public interface IActionDefinition<TGoal, TResult, TFeedback> { }
     public readonly struct ActionUuid { }
-    public enum ActionGoalResponse { Reject, AcceptAndExecute, AcceptAndDefer }
+    public enum ActionGoalResponse { Reject, AcceptAndExecute }
     public enum ActionCancelResponse { Reject, Accept }
     public class ServerGoalHandle<TAction, TGoal, TResult, TFeedback> { }
     public class ActionClient<TAction, TGoal, TResult, TFeedback> : IActionClientBase { }
