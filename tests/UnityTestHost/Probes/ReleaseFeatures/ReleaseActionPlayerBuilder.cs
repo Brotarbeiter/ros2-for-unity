@@ -13,9 +13,25 @@ public static class ReleaseActionPlayerBuilder
     {
         string buildPath = GetArg("-rvBuildPath");
         string backendName = GetArg("-rvBackend") ?? "mono";
+        string targetName = GetArg("-rvTarget") ?? "windows";
         if (string.IsNullOrEmpty(buildPath))
         {
             Debug.LogError("Missing -rvBuildPath");
+            EditorApplication.Exit(10);
+            return;
+        }
+        BuildTarget buildTarget;
+        if (targetName == "windows")
+        {
+            buildTarget = BuildTarget.StandaloneWindows64;
+        }
+        else if (targetName == "linux")
+        {
+            buildTarget = BuildTarget.StandaloneLinux64;
+        }
+        else
+        {
+            Debug.LogError("Unsupported -rvTarget: " + targetName);
             EditorApplication.Exit(10);
             return;
         }
@@ -34,10 +50,10 @@ public static class ReleaseActionPlayerBuilder
             {
                 scenes = new[] { scenePath },
                 locationPathName = buildPath,
-                target = BuildTarget.StandaloneWindows64,
+                target = buildTarget,
                 options = BuildOptions.None
             });
-            Debug.Log("RV_BUILD_RESULT " + report.summary.result + " backend=" + backendName);
+            Debug.Log("RV_BUILD_RESULT " + report.summary.result + " target=" + targetName + " backend=" + backendName);
             EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 11);
         }
         finally

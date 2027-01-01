@@ -8,7 +8,8 @@ using ROS2;
 using UnityEngine;
 
 // Player probe for release Action, fixed-array, and WStrings verification (Mono and IL2CPP).
-public sealed class ReleaseActionPlayerProbe : MonoBehaviour
+// Supports -rvActionMode self|client|server (defaults to self).
+public sealed partial class ReleaseActionPlayerProbe : MonoBehaviour
 {
     private static readonly int[][] ExpectedOrder5Feedback =
     {
@@ -18,14 +19,31 @@ public sealed class ReleaseActionPlayerProbe : MonoBehaviour
     {
         new[] { 0, 1, 1 }, new[] { 0, 1, 1, 2 }, new[] { 0, 1, 1, 2, 3 }
     };
+    private static readonly int[] ExpectedOrder5Result = { 0, 1, 1, 2, 3, 5 };
 
     private ROS2UnityComponent ros2Unity;
     private bool started;
     private volatile int pendingExitCode = -1;
+    private string actionMode = "self";
+    private string actionNameArg;
+    private string readyFileArg;
+
+    private static string GetArg(string name)
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == name) return args[i + 1];
+        }
+        return null;
+    }
 
     private void Start()
     {
-        UnityEngine.Debug.Log("RV_PLAYER_PROBE_START");
+        actionMode = (GetArg("-rvActionMode") ?? "self").Trim().ToLowerInvariant();
+        actionNameArg = GetArg("-rvActionName");
+        readyFileArg = GetArg("-rvReadyFile");
+        UnityEngine.Debug.Log("RV_PLAYER_PROBE_START mode=" + actionMode);
         ros2Unity = gameObject.AddComponent<ROS2UnityComponent>();
     }
 
@@ -72,9 +90,32 @@ public sealed class ReleaseActionPlayerProbe : MonoBehaviour
     {
         try
         {
+            if (actionMode == "client")
+            {
+                if (string.IsNullOrEmpty(actionNameArg))
+                    throw new ArgumentException("Missing -rvActionName for client mode");
+                RunInteropClient(clientNode, actionNameArg);
+                UnityEngine.Debug.Log("RV_PLAYER_PROBE_ALL_PASS");
+                pendingExitCode = 0;
+                return;
+            }
+            if (actionMode == "server")
+            {
+                if (string.IsNullOrEmpty(actionNameArg))
+                    throw new ArgumentException("Missing -rvActionName for server mode");
+                RunInteropServer(serverNode, actionNameArg, readyFileArg);
+                UnityEngine.Debug.Log("RV_PLAYER_PROBE_ALL_PASS");
+                pendingExitCode = 0;
+                return;
+            }
+            if (actionMode != "self")
+                throw new ArgumentException("Unknown -rvActionMode: " + actionMode);
+
             string suffix = Guid.NewGuid().ToString("N");
             RunSyncCheck(serverNode, clientNode, "/rv_pl_sync_" + suffix);
             RunAsyncAndCancelCheck(serverNode, clientNode, "/rv_pl_async_" + suffix);
+            RunRejectAndRemoveActiveCheck(serverNode, clientNode, "/rv_pl_edge_" + suffix);
+            RunResultTimeoutCheck(serverNode, clientNode, "/rv_pl_timeout_" + suffix);
             RunArraysAndWStringsCheck();
             UnityEngine.Debug.Log("RV_PLAYER_PROBE_ALL_PASS");
             pendingExitCode = 0;
