@@ -31,7 +31,7 @@ namespace ROS2
 /// but will also be removed properly with Ros2cs Shutdown, which ROS2 for Unity performs on application quit
 /// The node should be constructed through ROS2UnityComponent class, which also handles spinning
 /// </summary>
-public class ROS2Node : IDisposable
+public partial class ROS2Node : IDisposable
 {
     private const string DefaultNodeName = "unity_ros2_node"; // Fallback only; callers creating multiple nodes should pass unique names.
 

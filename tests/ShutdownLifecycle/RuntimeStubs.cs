@@ -27,8 +27,65 @@ namespace ROS2
         bool RemoveClient(IClientBase value) => Ros2cs.OnRemoveClient(value);
     }
 
+    internal interface IActionNode : INode
+    {
+        ActionClient<TAction, TGoal, TResult, TFeedback> CreateActionClient<TAction, TGoal, TResult, TFeedback>(
+            string actionName,
+            QualityOfServiceProfile goalServiceQos = null,
+            QualityOfServiceProfile resultServiceQos = null,
+            QualityOfServiceProfile cancelServiceQos = null,
+            QualityOfServiceProfile feedbackTopicQos = null,
+            QualityOfServiceProfile statusTopicQos = null)
+            where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
+            where TGoal : Message, new()
+            where TResult : Message, new()
+            where TFeedback : Message, new();
+
+        ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
+            string actionName,
+            Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
+            Action<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>> executeCallback,
+            Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, ActionCancelResponse> cancelCallback = null,
+            TimeSpan? resultTimeout = null,
+            QualityOfServiceProfile goalServiceQos = null,
+            QualityOfServiceProfile resultServiceQos = null,
+            QualityOfServiceProfile cancelServiceQos = null,
+            QualityOfServiceProfile feedbackTopicQos = null,
+            QualityOfServiceProfile statusTopicQos = null)
+            where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
+            where TGoal : Message, new()
+            where TResult : Message, new()
+            where TFeedback : Message, new();
+
+        ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
+            string actionName,
+            Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
+            Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, System.Threading.Tasks.Task> executeCallback,
+            Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, ActionCancelResponse> cancelCallback = null,
+            TimeSpan? resultTimeout = null,
+            QualityOfServiceProfile goalServiceQos = null,
+            QualityOfServiceProfile resultServiceQos = null,
+            QualityOfServiceProfile cancelServiceQos = null,
+            QualityOfServiceProfile feedbackTopicQos = null,
+            QualityOfServiceProfile statusTopicQos = null)
+            where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
+            where TGoal : Message, new()
+            where TResult : Message, new()
+            where TFeedback : Message, new();
+
+        bool RemoveActionClient(IActionClientBase actionClient);
+        bool RemoveActionServer(IActionServerBase actionServer);
+    }
+
     public class Message { }
     public class MessageWithHeader : Message { }
+    public interface IActionDefinition<TGoal, TResult, TFeedback> { }
+    public readonly struct ActionUuid { }
+    public enum ActionGoalResponse { Reject, AcceptAndExecute }
+    public enum ActionCancelResponse { Reject, Accept }
+    public class ServerGoalHandle<TAction, TGoal, TResult, TFeedback> { }
+    public class ActionClient<TAction, TGoal, TResult, TFeedback> : IActionClientBase { }
+    public class ActionServer<TAction, TGoal, TResult, TFeedback> : IActionServerBase { }
     public class Publisher<T> { }
     public class Subscription<T> { }
     public class Service<I, O> { }
@@ -37,6 +94,8 @@ namespace ROS2
     public interface ISubscriptionBase { }
     public interface IServiceBase { }
     public interface IClientBase { }
+    public interface IActionClientBase { }
+    public interface IActionServerBase { }
     public enum QosPresetProfile { DEFAULT, SENSOR_DATA }
 
     public sealed class QualityOfServiceProfile : IDisposable
@@ -62,7 +121,59 @@ namespace ROS2
 
     internal static class Ros2cs
     {
-        internal sealed class NativeNode : INode
+        internal sealed class NativeNode : IActionNode
+        {
+            public bool IsDisposed { get; set; }
+
+            public ActionClient<TAction, TGoal, TResult, TFeedback> CreateActionClient<TAction, TGoal, TResult, TFeedback>(
+                string actionName,
+                QualityOfServiceProfile goalServiceQos = null,
+                QualityOfServiceProfile resultServiceQos = null,
+                QualityOfServiceProfile cancelServiceQos = null,
+                QualityOfServiceProfile feedbackTopicQos = null,
+                QualityOfServiceProfile statusTopicQos = null)
+                where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
+                where TGoal : Message, new()
+                where TResult : Message, new()
+                where TFeedback : Message, new() => OnCreateActionClient(actionName) as ActionClient<TAction, TGoal, TResult, TFeedback>;
+
+            public ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
+                string actionName,
+                Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
+                Action<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>> executeCallback,
+                Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, ActionCancelResponse> cancelCallback = null,
+                TimeSpan? resultTimeout = null,
+                QualityOfServiceProfile goalServiceQos = null,
+                QualityOfServiceProfile resultServiceQos = null,
+                QualityOfServiceProfile cancelServiceQos = null,
+                QualityOfServiceProfile feedbackTopicQos = null,
+                QualityOfServiceProfile statusTopicQos = null)
+                where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
+                where TGoal : Message, new()
+                where TResult : Message, new()
+                where TFeedback : Message, new() => OnCreateActionServer(actionName) as ActionServer<TAction, TGoal, TResult, TFeedback>;
+
+            public ActionServer<TAction, TGoal, TResult, TFeedback> CreateActionServer<TAction, TGoal, TResult, TFeedback>(
+                string actionName,
+                Func<ActionUuid, TGoal, ActionGoalResponse> goalCallback,
+                Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, System.Threading.Tasks.Task> executeCallback,
+                Func<ServerGoalHandle<TAction, TGoal, TResult, TFeedback>, ActionCancelResponse> cancelCallback = null,
+                TimeSpan? resultTimeout = null,
+                QualityOfServiceProfile goalServiceQos = null,
+                QualityOfServiceProfile resultServiceQos = null,
+                QualityOfServiceProfile cancelServiceQos = null,
+                QualityOfServiceProfile feedbackTopicQos = null,
+                QualityOfServiceProfile statusTopicQos = null)
+                where TAction : IActionDefinition<TGoal, TResult, TFeedback>, new()
+                where TGoal : Message, new()
+                where TResult : Message, new()
+                where TFeedback : Message, new() => OnCreateActionServer(actionName) as ActionServer<TAction, TGoal, TResult, TFeedback>;
+
+            public bool RemoveActionClient(IActionClientBase value) => OnRemoveActionClient(value);
+            public bool RemoveActionServer(IActionServerBase value) => OnRemoveActionServer(value);
+        }
+
+        internal sealed class PlainNativeNode : INode
         {
             public bool IsDisposed { get; set; }
         }
@@ -81,6 +192,10 @@ namespace ROS2
         internal static Func<ISubscriptionBase, bool> OnRemoveSubscription = _ => throw new NotSupportedException();
         internal static Func<IServiceBase, bool> OnRemoveService = _ => throw new NotSupportedException();
         internal static Func<IClientBase, bool> OnRemoveClient = _ => throw new NotSupportedException();
+        internal static Func<string, object> OnCreateActionClient = _ => throw new NotSupportedException();
+        internal static Func<string, object> OnCreateActionServer = _ => throw new NotSupportedException();
+        internal static Func<IActionClientBase, bool> OnRemoveActionClient = _ => throw new NotSupportedException();
+        internal static Func<IActionServerBase, bool> OnRemoveActionServer = _ => throw new NotSupportedException();
         internal static Func<string> OnGetRmwImplementation = () => "test";
         internal static readonly Exception RetryableError = new InvalidOperationException("Injected retryable shutdown failure");
         internal static readonly Exception TerminalError = new InvalidOperationException("Injected terminal shutdown failure");
