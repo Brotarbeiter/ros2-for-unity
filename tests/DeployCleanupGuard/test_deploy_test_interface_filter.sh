@@ -33,7 +33,7 @@ index=ament_index/resource_index
 
 mkdir -p "$plugins" "$fake_repo/src/Ros2ForUnity" "$fake_repo/scripts" "$install/lib/dotnet" \
   "$install/standalone" "$install/resources" "$install/share/$package" \
-  "$install/share/$index"/{packages,rosidl_interfaces,rmw_typesupport}
+  "$install/share/$index"/{packages,package_run_dependencies,parent_prefix_path,rmw_output_patterns,rosidl_interfaces,rmw_typesupport,rmw_typesupport_c,rmw_typesupport_cpp}
 cp "$repo_root/deploy_unity_plugins.sh" "$fake_repo/"
 cp "$repo_root/scripts/deploy_unity_plugins_helpers.sh" "$fake_repo/scripts/"
 touch "$fake_repo/src/Ros2ForUnity/metadata_ros2cs.xml"
@@ -45,9 +45,10 @@ for file in "${native_excluded[@]}" "${native_kept[@]}"; do
   touch "$install/lib/$file"
 done
 touch "$install/standalone/${native_excluded[0]}" "$install/resources/${native_excluded[2]}"
-touch "$install/standalone"/{librcl.so,libclass_loader.so,libfastrtps.so,librmw_implementation.so,librcl_logging_noop.so,libyaml.so,libdl-2.31.so}
+touch "$install/standalone"/{librcl.so,libclass_loader.so,libfastrtps.so,librmw_implementation.so,librcl_logging_noop.so,libyaml.so,libdl-2.31.so,libddsc.so,librmw_cyclonedds_cpp.so}
 touch "$install/share/$package/package.xml" "$install/share/$index/packages/$package" \
-  "$install/share/$index/packages/rmw_implementation" "$install/share/$index/rmw_typesupport/rmw_fastrtps_cpp"
+  "$install/share/$index/packages/rmw_implementation" "$install/share/$index/rmw_typesupport/rmw_fastrtps_cpp" \
+  "$install/share/$index"/{packages,package_run_dependencies,parent_prefix_path,rmw_output_patterns,rmw_typesupport,rmw_typesupport_c,rmw_typesupport_cpp}/rmw_cyclonedds_cpp
 printf 'msg/WidthProbe.idl\nmsg/AB2D.idl\nsrv/WidthService.idl\n' > "$install/share/$index/rosidl_interfaces/$package"
 touch "$plugins/${package}_assembly.deps.json"
 
@@ -89,6 +90,9 @@ for share in "$native/share" "$streaming_share"; do
   assert_absent "$share/$index/packages/$package"
   assert_absent "$share/$index/rosidl_interfaces/$package"
   assert_file "$share/$index/packages/rmw_implementation"
+  for idx in packages package_run_dependencies parent_prefix_path rmw_output_patterns rmw_typesupport rmw_typesupport_c rmw_typesupport_cpp; do
+    assert_file "$share/$index/$idx/rmw_cyclonedds_cpp"
+  done
 done
 assert_file "$install/share/$package/package.xml"
 assert_file "$install/share/$index/packages/$package"

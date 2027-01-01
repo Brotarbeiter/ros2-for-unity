@@ -148,6 +148,14 @@ if [ -d "$installRoot/standalone" ] || [ -d "$installRoot/resources" ] || compge
     require_file_glob "StreamingAssets rmw_zenoh_cpp config" "${streamingAssetsShareDestination}/rmw_zenoh_cpp/config/DEFAULT_RMW_ZENOH_SESSION_CONFIG.json5"
     require_file_glob "StreamingAssets rmw_zenoh_cpp router config" "${streamingAssetsShareDestination}/rmw_zenoh_cpp/config/DEFAULT_RMW_ZENOH_ROUTER_CONFIG.json5"
   fi
+  if compgen -G "${nativePluginDir}/librmw_cyclonedds_cpp.so*" > /dev/null || [ -f "${nativePluginDir}/share/ament_index/resource_index/rmw_typesupport/rmw_cyclonedds_cpp" ]; then
+    require_file_glob "Cyclone DDS runtime" "${nativePluginDir}/libddsc.so*"
+    require_file_glob "rmw_cyclonedds_cpp runtime" "${nativePluginDir}/librmw_cyclonedds_cpp.so*"
+    require_file_glob "rmw_cyclonedds_cpp package index" "${nativePluginDir}/share/ament_index/resource_index/packages/rmw_cyclonedds_cpp"
+    require_file_glob "rmw_cyclonedds_cpp typesupport index" "${nativePluginDir}/share/ament_index/resource_index/rmw_typesupport/rmw_cyclonedds_cpp"
+    require_file_glob "StreamingAssets rmw_cyclonedds_cpp package index" "${streamingAssetsShareDestination}/ament_index/resource_index/packages/rmw_cyclonedds_cpp"
+    require_file_glob "StreamingAssets rmw_cyclonedds_cpp typesupport index" "${streamingAssetsShareDestination}/ament_index/resource_index/rmw_typesupport/rmw_cyclonedds_cpp"
+  fi
   if ! compgen -G "${nativePluginDir}/libyaml.so*" > /dev/null && ! compgen -G "${nativePluginDir}/libyaml-cpp.so*" > /dev/null; then
     echo "Required deployed YAML runtime is missing: expected libyaml.so* or libyaml-cpp.so* under ${nativePluginDir}/" >&2
     exit 1

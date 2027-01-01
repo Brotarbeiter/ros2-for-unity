@@ -274,6 +274,7 @@ function Copy-RosRuntimeShareClosure {
         "rcl_logging_plugins",
         "rcl_logging_spdlog",
         "rmw",
+        "rmw_cyclonedds_cpp",
         "rmw_dds_common",
         "rmw_fastrtps_cpp",
         "rmw_fastrtps_shared_cpp",

@@ -100,13 +100,19 @@ try {
         New-FixtureFile "$install\resources\$name"
     }
     foreach ($name in @("rcl.dll", "class_loader.dll", "fastrtps-2.14.dll", "rmw_implementation.dll",
-                        "rcl_logging_interface.dll", "rcl_logging_noop.dll", "rcl_logging_spdlog.dll", "yaml.dll")) {
+                        "rcl_logging_interface.dll", "rcl_logging_noop.dll", "rcl_logging_spdlog.dll", "yaml.dll",
+                        "ddsc.dll", "rmw_cyclonedds_cpp.dll")) {
         New-FixtureFile "$install\standalone\$name"
     }
     New-FixtureFile "$install\share\$package\package.xml"
     New-FixtureFile "$install\share\$index\packages\$package"
     New-FixtureFile "$install\share\$index\packages\rmw_implementation"
     New-FixtureFile "$install\share\$index\rmw_typesupport\rmw_fastrtps_cpp"
+    $cycloneIndexes = @("packages", "package_run_dependencies", "parent_prefix_path", "rmw_output_patterns",
+                        "rmw_typesupport", "rmw_typesupport_c", "rmw_typesupport_cpp")
+    foreach ($idx in $cycloneIndexes) {
+        New-FixtureFile "$install\share\$index\$idx\rmw_cyclonedds_cpp"
+    }
     $interfaceIndex = "$install\share\$index\rosidl_interfaces\$package"
     New-FixtureFile $interfaceIndex
     [IO.File]::WriteAllLines($interfaceIndex, @("msg/WidthProbe.idl", "msg/AB2D.idl", "srv/WidthService.idl"))
@@ -147,6 +153,9 @@ try {
         Assert-Absent "$share\$index\packages\$package"
         Assert-Absent "$share\$index\rosidl_interfaces\$package"
         Assert-File "$share\$index\packages\rmw_implementation"
+        foreach ($idx in $cycloneIndexes) {
+            Assert-File "$share\$index\$idx\rmw_cyclonedds_cpp"
+        }
     }
     Assert-File "$install\share\$package\package.xml"
     Assert-File "$install\share\$index\packages\$package"
