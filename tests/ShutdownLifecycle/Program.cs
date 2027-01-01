@@ -10,7 +10,8 @@ internal static partial class Program
     {
         string dataPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         string assetPath = Path.Combine(dataPath, "Ros2ForUnity");
-        string pluginPath = Path.Combine(assetPath, "Plugins", "Linux", "x86_64");
+        string pluginOs = OperatingSystem.IsWindows() ? "Windows" : "Linux";
+        string pluginPath = Path.Combine(assetPath, "Plugins", pluginOs, "x86_64");
         Directory.CreateDirectory(pluginPath);
         File.WriteAllText(Path.Combine(assetPath, "metadata_ros2_for_unity.xml"),
             "<ros2_for_unity><ros2>jazzy</ros2></ros2_for_unity>");
@@ -53,6 +54,10 @@ internal static partial class Program
                     "node-late-error" => [LateNodeReleaseErrorsStayWithTheirGeneration],
                     "node-clock-terminal" => [CoreClockFailureTerminalRollbackIsRecordedOnShutdown],
                     "lazy-path-recovery" => [LazyPathLookupRecoversAfterTransientError],
+                    "batch1-hardening" => [
+                        ValidateProcessArchitectureRejectsNon64BitTargets,
+                        SetProcessEnvironmentVariableMirrorsNativeEnvironment,
+                        PostInstallCopiesShareFallbackOnlyWhenStreamingAssetsShareMissing],
                     _ => throw new ArgumentException("Unknown scenario: " + args[0])
                 };
 #endif

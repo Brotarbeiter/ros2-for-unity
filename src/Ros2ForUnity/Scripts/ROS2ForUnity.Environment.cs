@@ -239,6 +239,33 @@ internal partial class ROS2ForUnity
             string errMessage = "You should not source ROS2 in 'ros2-for-unity' standalone build.";
             FailIntegrity(errMessage);
         }
+
+        try
+        {
+            ValidateProcessArchitecture(ros2FromRos2csMetadata, IsStandalone(), IntPtr.Size);
+        }
+        catch (PlatformNotSupportedException e)
+        {
+            Debug.LogError(e.Message);
+#if UNITY_EDITOR
+            EditorApplication.isPlaying = false;
+#else
+            const int ROS_UNSUPPORTED_ARCH_ERROR_CODE = 36;
+            Application.Quit(ROS_UNSUPPORTED_ARCH_ERROR_CODE);
+#endif
+            throw;
+        }
+    }
+
+    internal static void ValidateProcessArchitecture(string ros2Codename, bool isStandalone, int pointerSize)
+    {
+        if ((isStandalone || String.Equals(ros2Codename, "lyrical", StringComparison.OrdinalIgnoreCase))
+            && pointerSize != 8)
+        {
+            throw new PlatformNotSupportedException(
+                "ROS 2 native runtime binaries for '" + ros2Codename +
+                "' require a 64-bit (x86_64) process (pointer size: " + pointerSize + " bytes).");
+        }
     }
 
     private static void FailIntegrity(string errMessage)

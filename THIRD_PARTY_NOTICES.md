@@ -4,7 +4,7 @@ ROS2 For Unity is licensed under the Apache License 2.0 (`LICENSE.AL2`); its own
 The release packages of this fork (https://github.com/Brotarbeiter/ros2-for-unity) also contain
 software by other authors, listed here with their licences. This file covers the standalone packages
 published since v1.0.0-rc.2, including v1.0.0, and the packages built by `create_unity_package.sh` /
-`create_unity_package.ps1`. The notices for the RobotecAI releases 1.1.0 to 1.3.0 are in the upstream file:
+`create_unity_package.ps1`. The notices for the RobotecAI releases 1.0.0 to 1.3.0 are in the upstream file:
 https://github.com/RobotecAI/ros2-for-unity/blob/develop/THIRD_PARTY_NOTICES.md
 
 ## 1. What each release package contains

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using ROS2;
@@ -187,6 +189,124 @@ internal static partial class Program
         finally
         {
             UnityEngine.Application.OnGetDataPath = null;
+        }
+    }
+
+    [DllImport("ucrtbase.dll", EntryPoint = "_wgetenv", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern IntPtr WindowsGetEnv(string name);
+
+    [DllImport("libc.so.6", EntryPoint = "getenv", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    private static extern IntPtr LinuxGetEnv(string name);
+
+    private static void ValidateProcessArchitectureRejectsNon64BitTargets()
+    {
+        ROS2ForUnity.ValidateProcessArchitecture("jazzy", true, 8);
+        ROS2ForUnity.ValidateProcessArchitecture("lyrical", false, 8);
+        ROS2ForUnity.ValidateProcessArchitecture("jazzy", false, 4);
+
+        foreach (var (distro, standalone) in new[] { ("jazzy", true), ("lyrical", false), ("lyrical", true) })
+        {
+            bool threw = false;
+            try
+            {
+                ROS2ForUnity.ValidateProcessArchitecture(distro, standalone, 4);
+            }
+            catch (PlatformNotSupportedException)
+            {
+                threw = true;
+            }
+            Check(threw, $"Expected PlatformNotSupportedException for distro={distro}, standalone={standalone}, ptr=4");
+        }
+    }
+
+    private static void SetProcessEnvironmentVariableMirrorsNativeEnvironment()
+    {
+        string key = "R2FU_ENV_SYNC_TEST_" + Guid.NewGuid().ToString("N");
+        UnityEngine.RuntimePlatform previousPlatform = UnityEngine.Application.platform;
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                UnityEngine.Application.platform = UnityEngine.RuntimePlatform.WindowsEditor;
+                const string expected = "win_value_ü";
+                ROS2ForUnity.SetProcessEnvironmentVariable(key, expected);
+                IntPtr ptr = WindowsGetEnv(key);
+                Check(ptr != IntPtr.Zero && Marshal.PtrToStringUni(ptr) == expected,
+                    "Windows UCRT _wgetenv did not observe SetProcessEnvironmentVariable value");
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                UnityEngine.Application.platform = UnityEngine.RuntimePlatform.LinuxEditor;
+                const string expected = "linux_value_123";
+                ROS2ForUnity.SetProcessEnvironmentVariable(key, expected);
+                IntPtr ptr = LinuxGetEnv(key);
+                Check(ptr != IntPtr.Zero && Marshal.PtrToStringUTF8(ptr) == expected,
+                    "Linux glibc getenv did not observe SetProcessEnvironmentVariable value");
+
+                ROS2ForUnity.SetProcessEnvironmentVariable(key, null);
+                Check(LinuxGetEnv(key) == IntPtr.Zero,
+                    "Linux glibc getenv still observed env var after null unset");
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, null);
+            if (OperatingSystem.IsWindows())
+            {
+                UnityEngine.Application.platform = UnityEngine.RuntimePlatform.WindowsEditor;
+                ROS2ForUnity.SetProcessEnvironmentVariable(key, "");
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                UnityEngine.Application.platform = UnityEngine.RuntimePlatform.LinuxEditor;
+                ROS2ForUnity.SetProcessEnvironmentVariable(key, null);
+            }
+            UnityEngine.Application.platform = previousPlatform;
+        }
+    }
+
+    private static void PostInstallCopiesShareFallbackOnlyWhenStreamingAssetsShareMissing()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "r2fu_postinstall_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string sourcePlugins = Path.Combine(root, "source_plugins");
+            string sourceIndex = Path.Combine(sourcePlugins, "share", "ament_index", "resource_index", "packages");
+            Directory.CreateDirectory(sourceIndex);
+            File.WriteAllText(Path.Combine(sourceIndex, "rmw_implementation"), "ok");
+            File.WriteAllText(Path.Combine(sourceIndex, "rmw_implementation.meta"), "skip");
+            File.WriteAllText(Path.Combine(sourcePlugins, "runtime-manifest.json"), "{}");
+
+            string dataNoSa = Path.Combine(root, "player_no_sa_Data");
+            string nativeNoSa = Path.Combine(dataNoSa, "Plugins");
+            Directory.CreateDirectory(nativeNoSa);
+            Check(PostInstall.CopyShareFallbackIfNeeded(sourcePlugins, dataNoSa, nativeNoSa),
+                "Expected fallback copy when StreamingAssets/Ros2ForUnity/share is absent");
+            Check(File.Exists(Path.Combine(nativeNoSa, "share", "ament_index", "resource_index", "packages", "rmw_implementation")),
+                "Fallback share index file was not copied");
+            Check(!File.Exists(Path.Combine(nativeNoSa, "share", "ament_index", "resource_index", "packages", "rmw_implementation.meta")),
+                "Fallback share copy did not skip .meta file");
+            Check(File.Exists(Path.Combine(nativeNoSa, "runtime-manifest.json")),
+                "Fallback runtime-manifest.json was not copied");
+
+            string dataWithSa = Path.Combine(root, "player_with_sa_Data");
+            string saShare = Path.Combine(dataWithSa, "StreamingAssets", "Ros2ForUnity", "share");
+            string nativeWithSa = Path.Combine(dataWithSa, "Plugins");
+            Directory.CreateDirectory(saShare);
+            Directory.CreateDirectory(nativeWithSa);
+            Check(!PostInstall.CopyShareFallbackIfNeeded(sourcePlugins, dataWithSa, nativeWithSa),
+                "Expected fallback copy to skip when StreamingAssets/Ros2ForUnity/share exists");
+            Check(!Directory.Exists(Path.Combine(nativeWithSa, "share")),
+                "Fallback share directory should not be created when StreamingAssets share exists");
+            Check(!File.Exists(Path.Combine(nativeWithSa, "runtime-manifest.json")),
+                "Fallback runtime-manifest.json should not be copied when StreamingAssets share exists");
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
         }
     }
 

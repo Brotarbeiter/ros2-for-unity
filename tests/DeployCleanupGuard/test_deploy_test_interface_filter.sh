@@ -45,7 +45,7 @@ for file in "${native_excluded[@]}" "${native_kept[@]}"; do
   touch "$install/lib/$file"
 done
 touch "$install/standalone/${native_excluded[0]}" "$install/resources/${native_excluded[2]}"
-touch "$install/standalone"/{librcl.so,libclass_loader.so,libfastrtps.so,librmw_implementation.so,librcl_logging_noop.so,libyaml.so}
+touch "$install/standalone"/{librcl.so,libclass_loader.so,libfastrtps.so,librmw_implementation.so,librcl_logging_noop.so,libyaml.so,libdl-2.31.so}
 touch "$install/share/$package/package.xml" "$install/share/$index/packages/$package" \
   "$install/share/$index/packages/rmw_implementation" "$install/share/$index/rmw_typesupport/rmw_fastrtps_cpp"
 printf 'msg/WidthProbe.idl\nmsg/AB2D.idl\nsrv/WidthService.idl\n' > "$install/share/$index/rosidl_interfaces/$package"
@@ -82,6 +82,8 @@ done
 for file in "${native_kept[@]}"; do
   assert_file "$native/$file"
 done
+assert_absent "$native/libdl-2.31.so"
+assert_file "$install/standalone/libdl-2.31.so"
 for share in "$native/share" "$streaming_share"; do
   assert_absent "$share/$package"
   assert_absent "$share/$index/packages/$package"
