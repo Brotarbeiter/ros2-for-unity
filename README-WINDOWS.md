@@ -7,6 +7,7 @@ Modifications by Jianbin Liu:
 - Documented the Unity test host, the Plan30 Windows evidence, and Linux Player builds from the Windows Editor.
 - Documented native plugin directory registration, custom package rules and the measured path limits; moved the evidence to README.md and removed the local Unity Load smoke project.
 - Updated target release to v1.2.0 and documented standalone/bin deployment precedence and Python DLL exclusion.
+- Updated target prerelease to v1.3.0-rc.1.
 -->
 
 # ROS2 For Unity - Windows 10/11
@@ -17,8 +18,8 @@ The Windows standalone packages cover ROS 2 Humble, Jazzy and Lyrical on Windows
 validation evidence and its scope are listed under
 [Current verification status](README.md#current-verification-status). Windows 11 should be verified
 separately before making release claims. Latest published Windows release:
-[`v1.1.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.1.0); target release:
-[`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0).
+[`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0); target prerelease:
+[`v1.3.0-rc.1`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.3.0-rc.1).
 
 ## Current toolchain policy
 
