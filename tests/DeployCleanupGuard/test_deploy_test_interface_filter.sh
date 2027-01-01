@@ -45,7 +45,9 @@ for file in "${native_excluded[@]}" "${native_kept[@]}"; do
   touch "$install/lib/$file"
 done
 touch "$install/standalone/${native_excluded[0]}" "$install/resources/${native_excluded[2]}"
-touch "$install/standalone"/{librcl.so,libclass_loader.so,libfastrtps.so,librmw_implementation.so,librcl_logging_noop.so,libyaml.so,libdl-2.31.so,libddsc.so,librmw_cyclonedds_cpp.so}
+touch "$install/standalone"/{librcl.so,libclass_loader.so,libfastrtps.so,librmw_implementation.so,librcl_logging_noop.so,libyaml.so,libdl-2.31.so,libdl.so,libddsc.so,librmw_cyclonedds_cpp.so}
+ln -s libdl-2.31.so "$install/standalone/libdl.so.2"
+touch "$install/lib/libdl.so.2"
 touch "$install/share/$package/package.xml" "$install/share/$index/packages/$package" \
   "$install/share/$index/packages/rmw_implementation" "$install/share/$index/rmw_typesupport/rmw_fastrtps_cpp" \
   "$install/share/$index"/{packages,package_run_dependencies,parent_prefix_path,rmw_output_patterns,rmw_typesupport,rmw_typesupport_c,rmw_typesupport_cpp}/rmw_cyclonedds_cpp
@@ -84,7 +86,10 @@ for file in "${native_kept[@]}"; do
   assert_file "$native/$file"
 done
 assert_absent "$native/libdl-2.31.so"
+assert_absent "$native/libdl.so"
+assert_absent "$native/libdl.so.2"
 assert_file "$install/standalone/libdl-2.31.so"
+assert_file "$install/lib/libdl.so.2"
 for share in "$native/share" "$streaming_share"; do
   assert_absent "$share/$package"
   assert_absent "$share/$index/packages/$package"
@@ -122,7 +127,66 @@ env -u AMENT_PREFIX_PATH -u CMAKE_PREFIX_PATH -u ROS_DISTRO -u LD_LIBRARY_PATH R
 assert_file "$native/$neighbor_shim"
 assert_file "$plugins/test_msgs_assembly.dll"
 
+# Multi-prefix AMENT_PREFIX_PATH test: Fast DDS in z_underlay, Cyclone DDS in a_overlay;
+# a_overlay must win for both share files and same-named native runtime libraries despite sorting earlier.
+underlay="$work/z_underlay"
+overlay="$work/a_overlay"
+mkdir -p "$underlay/share/$index"/{packages,rmw_typesupport} "$underlay/lib" \
+  "$overlay/share/$index"/{packages,package_run_dependencies,parent_prefix_path,rmw_output_patterns,rmw_typesupport,rmw_typesupport_c,rmw_typesupport_cpp} "$overlay/lib"
+printf 'underlay' > "$underlay/share/$index/packages/rmw_implementation"
+touch "$underlay/share/$index/rmw_typesupport/rmw_fastrtps_cpp"
+printf 'underlay-lib' > "$underlay/lib/libclass_loader.so"
+printf 'overlay' > "$overlay/share/$index/packages/rmw_implementation"
+touch "$overlay/share/$index"/{packages,package_run_dependencies,parent_prefix_path,rmw_output_patterns,rmw_typesupport,rmw_typesupport_c,rmw_typesupport_cpp}/rmw_cyclonedds_cpp
+printf 'overlay-lib' > "$overlay/lib/libclass_loader.so"
+env -u CMAKE_PREFIX_PATH -u ROS_DISTRO -u LD_LIBRARY_PATH \
+  AMENT_PREFIX_PATH="$overlay:$underlay" ROS2_ROOT="$underlay" \
+  "$fake_repo/deploy_unity_plugins.sh" "$plugins" "$install"
+for share in "$native/share" "$streaming_share"; do
+  assert_file "$share/$index/rmw_typesupport/rmw_fastrtps_cpp"
+  for idx in packages package_run_dependencies parent_prefix_path rmw_output_patterns rmw_typesupport rmw_typesupport_c rmw_typesupport_cpp; do
+    assert_file "$share/$index/$idx/rmw_cyclonedds_cpp"
+  done
+  if [[ "$(cat "$share/$index/packages/rmw_implementation")" != "overlay" ]]; then
+    echo "FAIL overlay prefix did not take precedence in $share" >&2
+    failed=1
+  fi
+done
+if [[ "$(cat "$native/libclass_loader.so")" != "overlay-lib" ]]; then
+  echo "FAIL overlay native library did not take precedence over lexicographically later underlay" >&2
+  failed=1
+fi
+
+# Negative Cyclone checks: versioned-only .so.1, missing libddsc, and missing Cyclone index must fail.
+cyclone_ver_only="$work/cyclone_ver_only"
+cp -a "$install" "$cyclone_ver_only"
+rm -- "$cyclone_ver_only/standalone/librmw_cyclonedds_cpp.so"
+touch "$cyclone_ver_only/standalone/librmw_cyclonedds_cpp.so.1"
+if env -u AMENT_PREFIX_PATH -u CMAKE_PREFIX_PATH -u ROS_DISTRO -u LD_LIBRARY_PATH ROS2_ROOT="$cyclone_ver_only" \
+  "$fake_repo/deploy_unity_plugins.sh" "$plugins" "$cyclone_ver_only" >"$work/cyclone_ver.log" 2>&1; then
+  echo "FAIL deployment accepted librmw_cyclonedds_cpp.so.1 without unversioned .so" >&2
+  failed=1
+fi
+
+cyclone_no_ddsc="$work/cyclone_no_ddsc"
+cp -a "$install" "$cyclone_no_ddsc"
+rm -- "$cyclone_no_ddsc/standalone/libddsc.so"
+if env -u AMENT_PREFIX_PATH -u CMAKE_PREFIX_PATH -u ROS_DISTRO -u LD_LIBRARY_PATH ROS2_ROOT="$cyclone_no_ddsc" \
+  "$fake_repo/deploy_unity_plugins.sh" "$plugins" "$cyclone_no_ddsc" >"$work/cyclone_ddsc.log" 2>&1; then
+  echo "FAIL deployment accepted rmw_cyclonedds_cpp without libddsc" >&2
+  failed=1
+fi
+
+cyclone_no_idx="$work/cyclone_no_idx"
+cp -a "$install" "$cyclone_no_idx"
+rm -- "$cyclone_no_idx/share/$index/packages/rmw_cyclonedds_cpp"
+if env -u AMENT_PREFIX_PATH -u CMAKE_PREFIX_PATH -u ROS_DISTRO -u LD_LIBRARY_PATH ROS2_ROOT="$cyclone_no_idx" \
+  "$fake_repo/deploy_unity_plugins.sh" "$plugins" "$cyclone_no_idx" >"$work/cyclone_idx.log" 2>&1; then
+  echo "FAIL deployment accepted rmw_cyclonedds_cpp without package index" >&2
+  failed=1
+fi
+
 if [[ "$failed" -ne 0 ]]; then
   exit 1
 fi
-echo "PASS ABI fixture deployment exclusion and missing-index guard"
+echo "PASS ABI fixture deployment exclusion, libdl filtering, multi-prefix share, and Cyclone guards"

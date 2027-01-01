@@ -139,7 +139,7 @@ copy_file_preserving_relative_path() {
   local source_file="$source_root/$relative_path"
   local destination_file="$destination_root/$relative_path"
 
-  if [ ! -f "$source_file" ]; then
+  if [ ! -f "$source_file" ] || [ -e "$destination_file" ]; then
     return 0
   fi
 
@@ -225,7 +225,44 @@ deploy_ros_runtime_share_closure() {
     copy_ros_runtime_share_closure "$source_share" "$streamingAssetsShareDestination"
 }
 
+deploy_ros_runtime_shares_from_candidates() {
+  local ros_root
+  while IFS= read -r ros_root; do
+    if [ -d "$ros_root/share" ]; then
+      deploy_ros_runtime_share_closure "$ros_root/share" || return
+    fi
+  done < <(emit_ros_root_candidates_unique)
+}
+
+emit_ros_root_candidates_unique() {
+  emit_ros_root_candidates | awk '
+    {
+      path = $0
+      while (length(path) > 1 && substr(path, length(path), 1) == "/") {
+        path = substr(path, 1, length(path) - 1)
+      }
+      if (length(path) > 0 && !seen[path]++) {
+        print path
+      }
+    }'
+}
+
 emit_ros_root_candidates() {
+  # Respect AMENT_PREFIX_PATH overlay-before-underlay priority first.
+  if [ -n "${AMENT_PREFIX_PATH:-}" ]; then
+    local old_ifs="$IFS"
+    local prefix_dir
+    IFS=:
+    for prefix_dir in $AMENT_PREFIX_PATH; do
+      IFS="$old_ifs"
+      if [ -n "$prefix_dir" ]; then
+        printf '%s\n' "$prefix_dir"
+      fi
+      IFS=:
+    done
+    IFS="$old_ifs"
+  fi
+
   if [ -n "${ROS2_ROOT:-}" ]; then
     printf '%s\n' "$ROS2_ROOT"
   fi
@@ -249,13 +286,26 @@ emit_ros_root_candidates() {
   fi
 }
 
+emit_ros_library_search_dirs_unique() {
+  emit_ros_library_search_dirs | awk '
+    {
+      path = $0
+      while (length(path) > 1 && substr(path, length(path), 1) == "/") {
+        path = substr(path, 1, length(path) - 1)
+      }
+      if (length(path) > 0 && !seen[path]++) {
+        print path
+      }
+    }'
+}
+
 emit_ros_library_search_dirs() {
   local root
   while IFS= read -r root; do
     if [ -n "$root" ]; then
       printf '%s\n' "$root/lib"
     fi
-  done < <(emit_ros_root_candidates)
+  done < <(emit_ros_root_candidates_unique)
 
   if [ -n "${LD_LIBRARY_PATH:-}" ]; then
     local old_ifs="$IFS"
@@ -279,11 +329,12 @@ find_ros_runtime_files() {
     if [ -d "$search_dir" ]; then
       compgen -G "$search_dir/$pattern" || true
     fi
-  done < <(emit_ros_library_search_dirs | sort -u)
+  done < <(emit_ros_library_search_dirs_unique)
 }
 
 copy_ros_root_runtime_libs() {
-  # These libraries are resolved from the active ROS root/LD_LIBRARY_PATH, not from the ros2cs install prefix.
+  # Resolve runtime libraries from prefixes in AMENT_PREFIX_PATH overlay-before-underlay order;
+  # keep the first match for each filename so lower-priority underlays never overwrite overlays.
   local patterns=(
     "libclass_loader.so*"
     "libfastdds.so*"
@@ -298,16 +349,24 @@ copy_ros_root_runtime_libs() {
   local pattern
   local files
   local file
+  local base
   local search_dirs
-  search_dirs=$(emit_ros_library_search_dirs | sort -u | paste -sd ';' -)
+  declare -A copied_libs=()
+  search_dirs=$(emit_ros_library_search_dirs_unique | paste -sd ';' -)
 
   for pattern in "${patterns[@]}"; do
-    files=$(find_ros_runtime_files "$pattern" | sort -u)
+    files=$(find_ros_runtime_files "$pattern")
     if [ -z "$files" ]; then
       echo "WARNING: Could not find ROS2 runtime library candidate pattern '$pattern'. Searched: $search_dirs" >&2
       continue
     fi
     while IFS= read -r file; do
+      [ -z "$file" ] && continue
+      base=$(basename -- "$file")
+      if [ -n "${copied_libs[$base]+x}" ]; then
+        continue
+      fi
+      copied_libs[$base]=1
       cp -Lf "$file" "$nativePluginDir/" || return
     done <<< "$files"
   done

@@ -15,6 +15,7 @@
 
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -70,23 +71,73 @@ internal partial class ROS2ForUnity
         pathConfigured = true;
     }
 
+    private static bool IsSafeRmwPackageName(string name)
+    {
+        if (String.IsNullOrEmpty(name)) return false;
+        foreach (char ch in name)
+        {
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_'))
+                return false;
+        }
+        return true;
+    }
+
+    internal static bool HasUsableShareSentinel(string shareDir, string rmwImplementation = null)
+    {
+        if (String.IsNullOrEmpty(shareDir)
+            || !File.Exists(Path.Combine(shareDir, "ament_index", "resource_index", "packages", "rmw_implementation")))
+            return false;
+        string rmw = String.IsNullOrWhiteSpace(rmwImplementation)
+            ? Environment.GetEnvironmentVariable("RMW_IMPLEMENTATION")
+            : rmwImplementation;
+        rmw = String.IsNullOrWhiteSpace(rmw) ? "rmw_fastrtps_cpp" : rmw.Trim();
+        if (!IsSafeRmwPackageName(rmw)
+            || !File.Exists(Path.Combine(shareDir, "ament_index", "resource_index", "rmw_typesupport", rmw)))
+            return false;
+        if (String.Equals(rmw, "rmw_cyclonedds_cpp", StringComparison.Ordinal)
+            && !File.Exists(Path.Combine(shareDir, "ament_index", "resource_index", "packages", "rmw_cyclonedds_cpp")))
+            return false;
+        return !String.Equals(rmw, "rmw_zenoh_cpp", StringComparison.Ordinal)
+            || (File.Exists(Path.Combine(shareDir, "ament_index", "resource_index", "packages", "rmw_zenoh_cpp"))
+                && File.Exists(Path.Combine(shareDir, "rmw_zenoh_cpp", "config", "DEFAULT_RMW_ZENOH_SESSION_CONFIG.json5"))
+                && File.Exists(Path.Combine(shareDir, "rmw_zenoh_cpp", "config", "DEFAULT_RMW_ZENOH_ROUTER_CONFIG.json5")));
+    }
+
     private static void SetStandalonePrefixPath()
     {
         string prefixPath = GetRos2ForUnityPath();
         string prefixSource = "asset root";
         string streamingAssetsPrefixPath = Path.Combine(Application.streamingAssetsPath, ros2ForUnityAssetFolderName);
+        string streamingAssetsShare = Path.Combine(streamingAssetsPrefixPath, "share");
         string pluginPrefixPath = GetPluginPath();
-        // 1. StreamingAssets: preferred for standalone runtime share data copied beside the Player.
-        if (Directory.Exists(Path.Combine(streamingAssetsPrefixPath, "share")))
+        string pluginShare = Path.Combine(pluginPrefixPath, "share");
+        // 1. StreamingAssets: preferred when complete (contains the rmw_implementation ament index).
+        if (HasUsableShareSentinel(streamingAssetsShare))
         {
             prefixPath = streamingAssetsPrefixPath;
             prefixSource = "StreamingAssets";
         }
-        // 2. Plugins dir: compact standalone plugin bundle layout.
-        else if (Directory.Exists(Path.Combine(pluginPrefixPath, "share")))
+        // 2. Plugins dir: fallback layout populated by PostInstall or compact standalone bundles.
+        else if (HasUsableShareSentinel(pluginShare))
         {
+            if (Directory.Exists(streamingAssetsShare))
+            {
+                Debug.LogWarning("StreamingAssets share directory is incomplete (missing rmw_implementation index); falling back to plugin directory: " + streamingAssetsShare);
+            }
             prefixPath = pluginPrefixPath;
             prefixSource = "plugin directory";
+        }
+        else if (Directory.Exists(streamingAssetsShare))
+        {
+            Debug.LogWarning("StreamingAssets share directory is missing rmw_implementation index: " + streamingAssetsShare);
+            prefixPath = streamingAssetsPrefixPath;
+            prefixSource = "StreamingAssets (incomplete)";
+        }
+        else if (Directory.Exists(pluginShare))
+        {
+            Debug.LogWarning("Plugin share directory is missing rmw_implementation index: " + pluginShare);
+            prefixPath = pluginPrefixPath;
+            prefixSource = "plugin directory (incomplete)";
         }
         // 3. Asset root: Editor or non-standalone fallback.
         else if (!Directory.Exists(Path.Combine(prefixPath, "share")))
@@ -242,7 +293,7 @@ internal partial class ROS2ForUnity
 
         try
         {
-            ValidateProcessArchitecture(ros2FromRos2csMetadata, IsStandalone(), IntPtr.Size);
+            ValidateProcessArchitecture(ros2FromRos2csMetadata, IsStandalone(), RuntimeInformation.ProcessArchitecture);
         }
         catch (PlatformNotSupportedException e)
         {
@@ -257,14 +308,14 @@ internal partial class ROS2ForUnity
         }
     }
 
-    internal static void ValidateProcessArchitecture(string ros2Codename, bool isStandalone, int pointerSize)
+    internal static void ValidateProcessArchitecture(string ros2Codename, bool isStandalone, Architecture architecture)
     {
         if ((isStandalone || String.Equals(ros2Codename, "lyrical", StringComparison.OrdinalIgnoreCase))
-            && pointerSize != 8)
+            && architecture != Architecture.X64)
         {
             throw new PlatformNotSupportedException(
                 "ROS 2 native runtime binaries for '" + ros2Codename +
-                "' require a 64-bit (x86_64) process (pointer size: " + pointerSize + " bytes).");
+                "' require an x86_64 process (detected architecture: " + architecture + ").");
         }
     }
 

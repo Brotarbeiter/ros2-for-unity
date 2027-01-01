@@ -249,6 +249,10 @@ function Copy-FilePreservingRelativePath {
     }
 
     $destination = Join-Path -Path $DestinationRoot -ChildPath $RelativePath
+    # Keep files already copied from a higher-priority overlay prefix earlier in this deployment.
+    if (Test-Path -LiteralPath $destination) {
+        return
+    }
     $destinationDir = Split-Path -Parent $destination
     New-Item -ItemType Directory -Path $destinationDir -Force | Out-Null
     Copy-Item -LiteralPath $source -Destination $destination -Force
@@ -364,39 +368,67 @@ function Assert-RequiredFileGlobAny {
 }
 
 function Get-RosRuntimeSearchDirs {
-    # Prefer explicit ROS2_ROOT/bin, then fall back to PATH entries from the sourced ROS environment.
+    # Respect AMENT_PREFIX_PATH overlay-before-underlay order via Find-RosRootCandidates,
+    # then append remaining PATH entries without scrambling priority.
     $candidateDirs = New-Object System.Collections.Generic.List[string]
-    if (-not [string]::IsNullOrWhiteSpace($env:ROS2_ROOT)) {
-        $candidateDirs.Add((Join-Path -Path $env:ROS2_ROOT -ChildPath "bin")) | Out-Null
-    }
-    foreach ($pathDir in ($env:PATH -split [System.IO.Path]::PathSeparator)) {
-        if (-not [string]::IsNullOrWhiteSpace($pathDir)) {
-            $candidateDirs.Add($pathDir) | Out-Null
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $addDir = {
+        param([string]$Dir)
+        if ([string]::IsNullOrWhiteSpace($Dir)) { return }
+        $normalized = $Dir.TrimEnd('\', '/')
+        if ([string]::IsNullOrEmpty($normalized)) { $normalized = $Dir }
+        if ($seen.Add($normalized)) {
+            $candidateDirs.Add($normalized) | Out-Null
         }
     }
 
-    return $candidateDirs | Select-Object -Unique
+    foreach ($root in Find-RosRootCandidates) {
+        & $addDir (Join-Path -Path $root -ChildPath "bin")
+    }
+    foreach ($pathDir in ($env:PATH -split [System.IO.Path]::PathSeparator)) {
+        & $addDir $pathDir
+    }
+
+    return $candidateDirs
 }
 
 function Find-RosRuntimeDlls {
-    # Locate runtime DLLs that live in the active ROS root rather than the ros2cs install prefix.
+    # Locate runtime DLLs in priority order, keeping the first (highest-priority) match per filename.
     param([Parameter(Mandatory=$true)][string]$Pattern)
 
     $matches = New-Object System.Collections.Generic.List[string]
+    $seenNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($dir in Get-RosRuntimeSearchDirs) {
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
         Get-ChildItem -LiteralPath $dir -Filter $Pattern -File -ErrorAction SilentlyContinue |
-            ForEach-Object { $matches.Add($_.FullName) | Out-Null }
+            ForEach-Object {
+                if ($seenNames.Add($_.Name)) {
+                    $matches.Add($_.FullName) | Out-Null
+                }
+            }
     }
 
-    return $matches | Select-Object -Unique
+    return $matches
 }
 
 function Find-RosRootCandidates {
-    # Infer ROS roots from ROS2_ROOT and PATH/bin entries that contain an ament index.
+    # Respect AMENT_PREFIX_PATH overlay-before-underlay priority, then ROS2_ROOT and PATH/bin fallbacks.
     $roots = New-Object System.Collections.Generic.List[string]
-    if (-not [string]::IsNullOrWhiteSpace($env:ROS2_ROOT)) {
-        $roots.Add($env:ROS2_ROOT) | Out-Null
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $addRoot = {
+        param([string]$Candidate)
+        if ([string]::IsNullOrWhiteSpace($Candidate)) { return }
+        $normalized = $Candidate.TrimEnd('\', '/')
+        if ([string]::IsNullOrEmpty($normalized)) { $normalized = $Candidate }
+        if ($seen.Add($normalized)) {
+            $roots.Add($normalized) | Out-Null
+        }
     }
+
+    foreach ($prefixDir in ($env:AMENT_PREFIX_PATH -split [System.IO.Path]::PathSeparator)) {
+        & $addRoot $prefixDir
+    }
+    & $addRoot $env:ROS2_ROOT
 
     foreach ($pathDir in ($env:PATH -split [System.IO.Path]::PathSeparator)) {
         if ([string]::IsNullOrWhiteSpace($pathDir)) {
@@ -411,9 +443,9 @@ function Find-RosRootCandidates {
             continue
         }
         if (Test-Path -LiteralPath (Join-Path -Path $root -ChildPath "share\ament_index")) {
-            $roots.Add($root) | Out-Null
+            & $addRoot $root
         }
     }
 
-    return $roots | Select-Object -Unique
+    return $roots
 }
