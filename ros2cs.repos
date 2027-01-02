@@ -31,9 +31,10 @@
 # - Updated the pin to ros2cs main (12320a39), adding compile-time ABI layout checks for ros2cs_native (PR #64).
 # - Updated the pin to ros2cs v1.3.0-rc.1 (99f93664), carrying ROS 2 action support (PR #65), fixed-size array setters with validation and WStrings tests (PR #66), internal GuardCondition + WakeSpin/shutdown interruption (PR #67), and v1.3.0-rc.1 release docs (PR #68).
 # - Updated the pin to ros2cs main (62b474c2), carrying PR #69 review follow-ups for actions, fixed-size arrays, GuardCondition, and ABI checks.
+# - Updated the pin to ros2cs v1.3.0-rc.2 target commit (34c7ee2d), carrying PR #70 target prerelease docs.
 #
 repositories:
   src/ros2cs/:
     type: git
     url:     https://github.com/Brotarbeiter/ros2cs.git
-    version: 62b474c28b4f012edfa3bc8fb739e5af1eb70cae
+    version: 34c7ee2d235d0e6ac47fd878ced6d9844e017413

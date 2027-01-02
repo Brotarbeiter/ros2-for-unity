@@ -9,6 +9,7 @@ Modifications by Jianbin Liu:
 - Added the native library loading evidence and the custom package long-path pointer.
 - Updated release references to v1.2.0, documented Windows typesupport kits, and noted the deploy ordering and Python DLL exclusion fix.
 - Updated target prerelease references and ros2cs pin to v1.3.0-rc.1.
+- Updated target prerelease references and ros2cs pin to v1.3.0-rc.2 (34c7ee2d) and aligned the Releases section.
 -->
 
 Ros2 For Unity
@@ -38,7 +39,7 @@ This fork consumes the maintained ros2cs fork through `ros2cs.repos`:
 
 ```text
 https://github.com/Brotarbeiter/ros2cs.git
-version: 99f93664319354030bc5d814cd9a7df0c6238d85
+version: 34c7ee2d235d0e6ac47fd878ced6d9844e017413
 ```
 
 The `main` branch remains the active integration line, while public build inputs are pinned to verified commit hashes for reproducibility. Pin history and purpose are tracked in `ros2cs.repos`.
@@ -74,9 +75,9 @@ Linux:
 - Docker CI on Humble, Jazzy and Lyrical (`ros:<distro>-ros-base`): standalone build, `ros2cs` tests, managed DLL loadability, and a native closure check without the ROS underlay. See [docker/README.md](docker/README.md).
 - Local WSL2 (Ubuntu 24.04) Jazzy standalone ZIP and Linux Player status: see [README-UBUNTU.md](README-UBUNTU.md#current-verification-status).
 
-- Target prerelease: [`v1.3.0-rc.1`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.3.0-rc.1) (latest stable: [`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0)).
-- Latest packaged Windows artifact: [`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0) until `v1.3.0-rc.1` prerelease validation completes.
-- Planned `v1.3.0-rc.1` artifacts: `Ros2ForUnity_humble_standalone_windows_x86_64.zip`, `Ros2ForUnity_jazzy_standalone_windows_x86_64.zip`, `Ros2ForUnity_lyrical_standalone_windows_x86_64.zip`, their paired Windows typesupport kits (`Ros2ForUnity_<distro>_typesupport_kit_windows_x86_64.zip`), and the Jazzy Ubuntu ZIP built in WSL2 (`Ros2ForUnity_jazzy_standalone_ubuntu_wsl2_x86_64.zip`). The release publishes matching `.sha256.txt` and `.manifest.json` files next to each ZIP (21 assets total with WSL2, 18 Windows-only). Optional `.unitypackage` outputs are created by `create_unity_package.*` and include their own adjacent `.sha256.txt`; they are not covered by the ZIP manifests.
+- Target prerelease: [`v1.3.0-rc.2`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.3.0-rc.2) (latest stable: [`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0)).
+- Latest packaged Windows artifact: [`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0) until `v1.3.0-rc.2` prerelease validation completes.
+- Planned `v1.3.0-rc.2` artifacts: `Ros2ForUnity_humble_standalone_windows_x86_64.zip`, `Ros2ForUnity_jazzy_standalone_windows_x86_64.zip`, `Ros2ForUnity_lyrical_standalone_windows_x86_64.zip`, their paired Windows typesupport kits (`Ros2ForUnity_<distro>_typesupport_kit_windows_x86_64.zip`), and the Jazzy Ubuntu ZIP built in WSL2 (`Ros2ForUnity_jazzy_standalone_ubuntu_wsl2_x86_64.zip`). The release publishes matching `.sha256.txt` and `.manifest.json` files next to each ZIP (21 assets total with WSL2, 18 Windows-only). Optional `.unitypackage` outputs are created by `create_unity_package.*` and include their own adjacent `.sha256.txt`; they are not covered by the ZIP manifests.
 - Windows packaging fix for `v1.2.0`: `deploy_unity_plugins.ps1` now deploys `install/standalone` and `install/resources` before `install/bin` and excludes `*_py.dll` / `*_python.dll` from those optional folders as well. This fixes the `v1.1.0` Humble and Jazzy `rosgraph_msgs` mismatch where stale ROS 2 base DLLs overwrote freshly built workspace DLLs (27 `*_native.dll` load failures with `WinError 127`) and removes the unused 7/9/9 `*_rosidl_generator_py.dll` files from the Windows runtime ZIPs.
 
 Not yet claimed:
@@ -120,11 +121,11 @@ RobotecAI pre-built [releases](https://github.com/RobotecAI/ros2-for-unity/relea
 
 For this fork's Humble/Jazzy/Lyrical Windows maintenance line, use the Brotarbeiter releases:
 
-- target source release: [`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0)
-- latest published packaged artifacts: [`v1.1.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.1.0) (replaced once `v1.2.0` is verified and published)
+- target prerelease: [`v1.3.0-rc.2`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.3.0-rc.2)
+- latest published packaged artifacts: [`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0) (until `v1.3.0-rc.2` prerelease verification and publication complete)
 - Windows runtime artifacts: `Ros2ForUnity_humble_standalone_windows_x86_64.zip`, `Ros2ForUnity_jazzy_standalone_windows_x86_64.zip`, and `Ros2ForUnity_lyrical_standalone_windows_x86_64.zip`
 - Windows typesupport kits (starting with `v1.2.0`): `Ros2ForUnity_<distro>_typesupport_kit_windows_x86_64.zip` alongside each Windows runtime ZIP
-- previous: [`v1.1.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.1.0)
+- latest stable: [`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0)
 
 ## Building
 

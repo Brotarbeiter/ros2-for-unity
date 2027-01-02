@@ -8,6 +8,7 @@ Modifications by Jianbin Liu:
 - Documented native plugin directory registration, custom package rules and the measured path limits; moved the evidence to README.md and removed the local Unity Load smoke project.
 - Updated target release to v1.2.0 and documented standalone/bin deployment precedence and Python DLL exclusion.
 - Updated target prerelease to v1.3.0-rc.1.
+- Updated target prerelease to v1.3.0-rc.2.
 -->
 
 # ROS2 For Unity - Windows 10/11
@@ -19,7 +20,7 @@ validation evidence and its scope are listed under
 [Current verification status](README.md#current-verification-status). Windows 11 should be verified
 separately before making release claims. Latest published Windows release:
 [`v1.2.0`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.2.0); target prerelease:
-[`v1.3.0-rc.1`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.3.0-rc.1).
+[`v1.3.0-rc.2`](https://github.com/Brotarbeiter/ros2-for-unity/releases/tag/v1.3.0-rc.2).
 
 ## Current toolchain policy
 
