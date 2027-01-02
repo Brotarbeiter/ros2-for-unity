@@ -78,7 +78,8 @@ def run_server(action_name: str, ready_file: str) -> None:
     if ready_file:
         with open(ready_file, "w", encoding="utf-8") as f:
             f.write("ready")
-    deadline = time.monotonic() + 30.0
+    # Allow slow WSL2/DrvFs Unity Linux Player startup (~40-55s) before the client connects.
+    deadline = time.monotonic() + 120.0
     while time.monotonic() < deadline:
         executor.spin_once(timeout_sec=0.05)
         with lock:
